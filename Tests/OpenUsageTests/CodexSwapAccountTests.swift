@@ -276,6 +276,32 @@ final class CodexSwapAccountTests: XCTestCase {
         XCTAssertEqual(next.codexCards.first?.id, initial.codexCards.first { $0.identity == a }?.id)
     }
 
+    /// A lone account leaves nothing to tell apart, so the card keeps the plain provider name instead of
+    /// showing the user a workspace hash they cannot act on.
+    func testLoneCodexCardShowsThePlainProviderName() async throws {
+        let files = fixture()
+        let defaults = try defaults()
+        let store = ProviderAccountsStore(defaults: defaults)
+        _ = await assembly(files, store: store)
+        files.files.removeValue(forKey: "/test/.local/share/codex-swap/accounts.json")
+        let lone = await assembly(files, store: store)
+
+        let names = ProviderCatalog.make(defaults: defaults, codex: lone.codex)
+            .compactMap { $0 as? CodexProvider }.map(\.provider.displayName)
+        XCTAssertEqual(names, ["Codex"])
+    }
+
+    /// Two accounts must stay distinguishable on screen.
+    func testTwoCodexCardsKeepTheirAccountNames() async throws {
+        let files = fixture()
+        let defaults = try defaults()
+        let both = await assembly(files, store: ProviderAccountsStore(defaults: defaults))
+
+        let names = ProviderCatalog.make(defaults: defaults, codex: both.codex)
+            .compactMap { $0 as? CodexProvider }.map(\.provider.displayName)
+        XCTAssertEqual(names, ["Codex: Personal (personal@example.com)", "Codex: Work (work@example.com)"])
+    }
+
     func testResetCreditServiceNeverConsumesAnotherAccountsCredit() async {
         let files = fixture()
         let identity = a

@@ -54,7 +54,10 @@ enum ProviderCatalog {
         } else {
             providers += codex.cards.map { card in
                 CodexProvider(
-                    provider: CodexProvider.makeProvider(id: card.id, displayName: card.displayName),
+                    provider: CodexProvider.makeProvider(
+                        id: card.id,
+                        displayName: codex.cards.count == 1 ? "Codex" : card.displayName
+                    ),
                     authStore: CodexAuthStore(
                         expectedIdentity: card.identity,
                         additionalAuthHomes: card.authHomes,
