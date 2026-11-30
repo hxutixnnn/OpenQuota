@@ -29,6 +29,14 @@ APP_VERSION="0.7.19"
 APP_BUILD="0.7.19"
 APP_VERSION_SUFFIX="${APP_VERSION_SUFFIX--dev}"   # empty for a release build
 
+# Sparkle update feed. The public key verifies the appcast's EdDSA signatures; its private half lives
+# only in the maintainer's Keychain (see script/update_appcast.sh). The dev bundle id stays feedless on
+# purpose, so an in-place dev build can't be replaced by a published release mid-work; set FEED_URL= to
+# build a feedless bundle under the real id.
+FEED_URL="${FEED_URL-https://raw.githubusercontent.com/hxutixnnn/OpenQuota/v0.7.16-patches/feed/appcast.xml}"
+SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY:-+Hg08ywLAwDYC4YyqE+wDwBgq2brwOExvHp6jyEMJMo=}"
+case "$BUNDLE_ID" in *.dev) FEED_URL="" ;; esac
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_DISPLAY.app"
@@ -147,6 +155,7 @@ cat >"$INFO_PLIST" <<PLIST
   <string>NSApplication</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+$( [ -n "$FEED_URL" ] && printf '  <key>SUFeedURL</key><string>%s</string>\n  <key>SUPublicEDKey</key><string>%s</string>\n  <key>SUEnableAutomaticChecks</key><true/>\n  <key>SUScheduledCheckInterval</key><integer>3600</integer>\n' "$FEED_URL" "$SPARKLE_PUBLIC_KEY" )
   <key>NSUbiquitousContainers</key>
   <dict>
     <key>iCloud.com.hxutixnnn.openquota.dev</key>
