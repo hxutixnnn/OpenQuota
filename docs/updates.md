@@ -29,7 +29,15 @@ Everyone always receives stable releases — the beta option only *adds* pre-rel
 ## Where updates come from
 
 Update builds are published on OpenQuota's GitHub releases, and the list of available versions (the
-"appcast") is served from `https://robinebers.github.io/openusage/appcast.xml`. Each download is
-signed two ways — Apple notarization plus OpenQuota's own signature — and the app refuses anything that
-doesn't match. This is only available in the official signed release build, not in local developer
-builds.
+"appcast") is served from
+`https://raw.githubusercontent.com/hxutixnnn/OpenQuota/v0.7.16-patches/feed/appcast.xml`. Every
+download carries OpenQuota's own EdDSA signature, and the app verifies it against the
+`SUPublicEDKey` baked into the build before installing anything, so a tampered or replaced archive is
+refused. The signature, not Apple notarization, is what protects the download here: these builds are
+ad-hoc signed.
+
+Check for Updates works in builds from **0.7.20** onward, the first release that ships the feed URL.
+Earlier builds carry no feed and cannot check, so move to 0.7.20 once by hand. Only the app built for
+the real bundle id (`com.hxutixnnn.openquota`) carries a feed; the in-place developer build
+(`…openquota.dev`) stays feedless on purpose, so a local build is never replaced by a published
+release mid-work.
