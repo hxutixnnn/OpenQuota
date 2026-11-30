@@ -26,6 +26,8 @@ node_modules/
 *.xcresult
 .build-test/
 
-# Local appcast / Sparkle feed output
-feed/
-appcast.xml
+# Local appcast / Sparkle feed output. The signed fork feed itself is committed, because the running
+# app fetches it from this branch.
+feed/*
+!feed/appcast.xml
+/appcast.xml

@@ -1,0 +1,15 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>OpenQuota</title>
+        <item>
+            <title>0.7.20</title>
+            <pubDate>Mon, 30 Nov 2026 11:09:01 +0700</pubDate>
+            <sparkle:version>0.7.20</sparkle:version>
+            <sparkle:shortVersionString>0.7.20</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/hxutixnnn/OpenQuota/releases/download/v0.7.20/OpenQuota-0.7.20.zip" length="11057760" type="application/octet-stream" sparkle:edSignature="W41W36r1jUuko5bN4R0BJsCcbMG72JUJ/HlWLjpnSxsGa9xJvMGWDmX9tkwFxy5C8bNGOdk+IUH9S4efr5lxCA=="/>
+        </item>
+    </channel>
+</rss>
