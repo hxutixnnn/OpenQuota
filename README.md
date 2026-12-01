@@ -56,7 +56,7 @@ pins and sign-ins instead of starting fresh.
 ## Supported providers
 
 - **[Antigravity](docs/providers/antigravity.md)** — shared Gemini and Claude pool quotas, 5-hour and weekly windows, plus Prompt/Flow credits
-- **[Abacus.AI](Sources/OpenUsage/Providers/AbacusAI)** — monthly account credits from the `abacusai` CLI
+- **[Abacus.AI](docs/providers/abacusai.md)** — monthly account credits from the `abacusai` CLI
 - **[Claude](docs/providers/claude.md)** — session, weekly, model-specific limits, extra usage, local daily spend
 - **[Codex](docs/providers/codex.md)** — session, weekly, credits, local daily spend
 - **[Copilot](docs/providers/copilot.md)** — AI credits, extra usage, organization billing, chat and completions
