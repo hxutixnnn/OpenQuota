@@ -34,6 +34,8 @@ enum DefaultLayout {
         "cursor.usage", "cursor.auto", "cursor.api", "cursor.grokBot", "cursor.trend",
         "cursor.onDemand", "cursor.today", "cursor.yesterday", "cursor.last30",
 
+        "abacus.monthly",
+
         "copilot.premium", "copilot.extra", "copilot.orgCredits", "copilot.orgSpend",
         "copilot.chat", "copilot.completions",
 
@@ -83,6 +85,8 @@ enum DefaultLayout {
         "claude.session", "claude.weekly",
         "codex.session", "codex.weekly",
         "cursor.auto", "cursor.api",
+        // Abacus.AI: Monthly Credits is the whole card, so it is the one star worth seeding.
+        "abacus.monthly",
         "copilot.premium",
         // Devin: Daily + Weekly are the two quota meters, matching the rest of the strip. Extra Balance
         // stays unpinned — it's a dollar balance, not a quota, and the 2-star per-provider cap is full.
