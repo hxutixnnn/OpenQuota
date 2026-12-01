@@ -11,6 +11,9 @@ CLI that stashes a login, so there is nothing local to read on its own.
 | Vibe & Studio Allowance | Share of this month's Vibe & Studio allowance used (€ allowance, shown as %) |
 | Pay-as-you-go | Whether either allowance can continue past its cap with pay-as-you-go billing |
 
+Both allowances are always visible and both start pinned to the menu bar; Pay-as-you-go sits behind
+the provider's caret. Move any of them in **Customize**.
+
 Both allowances reset on the first day of each calendar month; the meters show the reset date. Mistral
 bills in EUR and reports each allowance as a percentage of its monthly cap, so the meters show that
 percentage rather than a dollar figure — OpenQuota's currency format is USD-only. Because the cap is
