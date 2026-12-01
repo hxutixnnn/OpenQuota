@@ -57,10 +57,16 @@ enum MenuBarContentBuilder {
     ///
     /// The strip is dynamic: a pinned metric without data is dropped (one of two pins renders alone at
     /// full size), and a provider with no data-carrying pins contributes no icon at all. Pins are
-    /// membership; the strip shows whatever subset is real right now.
+    /// membership; the strip shows whatever subset is real right now. A weekly or monthly quota that
+    /// is used up drops out too (see `hidesWhenExhausted`), so the bar stops advertising a limit
+    /// nobody can spend until the window refills.
     static func build(groups: [ProviderMetrics], data: (WidgetDescriptor) -> WidgetData) -> MenuBarContent {
         let resolvedGroups = groups.compactMap { group -> MenuBarContent.Group? in
-            let metrics = group.metrics.map { resolve($0, data($0)) }.filter(\.hasData)
+            let metrics = group.metrics
+                .map { (descriptor: $0, data: data($0)) }
+                .filter { !hidesWhenExhausted($0.data) }
+                .map { resolve($0.descriptor, $0.data) }
+                .filter(\.hasData)
             guard !metrics.isEmpty else { return nil }
             return MenuBarContent.Group(
                 providerID: group.provider.id,
@@ -76,6 +82,17 @@ enum MenuBarContentBuilder {
             .filter(\.isBounded)
             .prefix(maxBars)
         return MenuBarContent(groups: resolvedGroups, bars: Array(bars))
+    }
+
+    /// Whether a pinned metric is a used-up weekly or monthly quota, which the strip then hides until
+    /// it is available again — the refresh after the window resets drops `used` back under `limit` and
+    /// it returns on its own. Only week- and month-long windows hide: a spent session or day is still
+    /// what you want in the menu bar, and an unbounded row (a balance, a spend tally) has no limit to
+    /// reach.
+    static func hidesWhenExhausted(_ data: WidgetData) -> Bool {
+        guard data.hasData, let limit = data.limit, limit > 0, data.used >= limit,
+              let period = data.periodDurationMs else { return false }
+        return MetricPeriod.isWeek(period) || MetricPeriod.isMonth(period)
     }
 
     private static func resolve(_ descriptor: WidgetDescriptor, _ data: WidgetData) -> MenuBarContent.Metric {
