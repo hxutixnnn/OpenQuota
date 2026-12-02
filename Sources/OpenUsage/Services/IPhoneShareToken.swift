@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Security
 import SystemConfiguration
@@ -16,21 +17,57 @@ enum IPhoneShareToken {
         token.utf8.count == 64 && token.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 
-    static func pairingURL(host: String, token: String) -> URL? {
+    static func pairingURL(host: String, remoteHost: String? = nil, token: String) -> URL? {
         var components = URLComponents()
         components.scheme = "openquota"
         components.host = "pair"
-        components.queryItems = [
+        var items = [
             URLQueryItem(name: "host", value: host),
             URLQueryItem(name: "port", value: String(IPhoneLimitsServer.port)),
             URLQueryItem(name: "token", value: token)
         ]
+        if let remoteHost, !remoteHost.isEmpty {
+            items.append(URLQueryItem(name: "remote", value: remoteHost))
+        }
+        components.queryItems = items
         return components.url
     }
 
     static func hostname() -> String? {
         guard let name = SCDynamicStoreCopyLocalHostName(nil) as String?, !name.isEmpty else { return nil }
         return "\(name).local"
+    }
+
+    static func tailscaleIPv4() -> String? {
+        var interfaces: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&interfaces) == 0 else {
+            let code = errno
+            AppLog.error(.localAPI, "Couldn’t inspect network interfaces: \(code)")
+            return nil
+        }
+        guard let interfaces else { return nil }
+        defer { freeifaddrs(interfaces) }
+
+        for entry in sequence(first: interfaces, next: { $0.pointee.ifa_next }) {
+            let interface = entry.pointee
+            guard interface.ifa_flags & UInt32(IFF_UP) != 0,
+                  String(cString: interface.ifa_name).hasPrefix("utun"),
+                  let address = interface.ifa_addr,
+                  address.pointee.sa_family == AF_INET else { continue }
+
+            var ipv4 = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+            guard isTailscaleIPv4(ipv4.s_addr) else { continue }
+
+            var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+            if inet_ntop(AF_INET, &ipv4, &buffer, socklen_t(buffer.count)) != nil {
+                return buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
+            }
+        }
+        return nil
+    }
+
+    static func isTailscaleIPv4(_ networkAddress: in_addr_t) -> Bool {
+        UInt32(bigEndian: networkAddress) & 0xFFC0_0000 == 0x6440_0000
     }
 
     static func read() throws -> String? {

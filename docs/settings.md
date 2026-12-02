@@ -28,6 +28,10 @@ your iPhone, use **Copy Link** to paste the full pairing link into the iPhone ap
 for manual setup. **Reset Token** disconnects previously
 paired phones until they pair again. Turning sharing off stops the network service.
 
+If Tailscale is connected on the Mac, the QR code and copied link also include its Tailscale
+address. Pair again with that link if you previously paired over Wi-Fi only. Both devices need
+Tailscale access to use the fallback away from home.
+
 Use this only on a trusted network. The pairing token restricts access but does not encrypt the
 connection: someone who can observe the network may see your quota data and token. Don’t share
 the token, link, or QR code or forward the port to the internet.

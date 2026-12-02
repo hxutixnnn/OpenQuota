@@ -196,7 +196,9 @@ The server only listens on the loopback interface (`127.0.0.1`), so it is not re
 as `_openquota._tcp` with `v=1`. It accepts only `GET /v1/limits`, with the same JSON as the loopback
 endpoint, and requires `Authorization: Bearer <pairing token>`. Missing or incorrect tokens return
 **401**; other routes with a valid token return **404**. The loopback server on port 6736 is unchanged.
-The LAN connection uses unencrypted HTTP, so only turn this on on a trusted network.
+When the Mac has an active Tailscale IPv4 address, the pairing QR code and link include it as an
+optional fallback. Both addresses use port 6737 and the same token. The service uses HTTP, so only
+turn it on on a trusted network.
 
 ## Caching behavior
 
