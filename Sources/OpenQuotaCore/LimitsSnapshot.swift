@@ -1,7 +1,7 @@
 import Foundation
 
 /// The versioned, credential-free quota payload returned by `/v1/limits`.
-public struct LimitsSnapshot: Codable, Sendable {
+public struct LimitsSnapshot: Sendable {
     package static let currentSchema = "openusage.limits.v1"
 
     public let schema: String
@@ -27,11 +27,13 @@ public struct LimitsSnapshot: Codable, Sendable {
             }
             return date
         }
-        let snapshot = try decoder.decode(Self.self, from: data)
+        let snapshot = try decoder.decode(WireSnapshot.self, from: data)
         guard snapshot.schema == currentSchema else {
-            throw DecodingError.dataCorrupted(.init(codingPath: [CodingKeys.schema], debugDescription: "Unsupported limits schema"))
+            throw DecodingError.dataCorrupted(.init(
+                codingPath: [WireSnapshot.CodingKeys.schema], debugDescription: "Unsupported limits schema"
+            ))
         }
-        return snapshot
+        return Self(generatedAt: snapshot.generatedAt, providers: snapshot.providers, errors: snapshot.errors)
     }
 
     package func encode() throws -> Data {
@@ -41,7 +43,20 @@ public struct LimitsSnapshot: Codable, Sendable {
             var container = encoder.singleValueContainer()
             try container.encode(OpenUsageISO8601.string(from: date))
         }
-        return try encoder.encode(self)
+        return try encoder.encode(WireSnapshot(
+            schema: schema, generatedAt: generatedAt, providers: providers, errors: errors
+        ))
+    }
+
+    private struct WireSnapshot: Codable {
+        let schema: String
+        let generatedAt: Date
+        let providers: [String: Provider]
+        let errors: [ProviderError]
+
+        enum CodingKeys: String, CodingKey {
+            case schema, generatedAt, providers, errors
+        }
     }
 
     public struct ProviderError: Codable, Sendable {

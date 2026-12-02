@@ -151,8 +151,14 @@ final class LocalLimitsAPITests: XCTestCase {
         let unsupported = #"{"schema":"openusage.limits.v2","generatedAt":"2026-07-13T01:40:00.000Z","providers":{},"errors":[]}"#
         let invalid = #"{"schema":"openusage.limits.v1","generatedAt":"not a date","providers":{},"errors":[]}"#
 
-        XCTAssertThrowsError(try LimitsSnapshot.decode(from: Data(unsupported.utf8)))
-        XCTAssertThrowsError(try LimitsSnapshot.decode(from: Data(invalid.utf8)))
+        for (payload, key) in [(unsupported, "schema"), (invalid, "generatedAt")] {
+            XCTAssertThrowsError(try LimitsSnapshot.decode(from: Data(payload.utf8))) { error in
+                guard case DecodingError.dataCorrupted(let context) = error else {
+                    return XCTFail("Expected a decoding error, got \(error)")
+                }
+                XCTAssertEqual(context.codingPath.map(\.stringValue), [key])
+            }
+        }
     }
 
     func testLimitsEncodingFailureIsNotAnEmptySuccess() throws {

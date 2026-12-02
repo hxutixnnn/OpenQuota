@@ -111,5 +111,5 @@ private extension LimitsSnapshot.Resource {
         resetsAt = reset
         windowSeconds = periodMs.map { Double($0) / 1_000 }
         estimated = resource.estimated ? true : nil
-}
+    }
 }
