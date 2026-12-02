@@ -24,7 +24,7 @@ struct IPhoneShareSettingsSection: View {
                     Toggle("Share With iPhone", isOn: $share.enabled)
                         .settingsSwitchStyle()
                 }
-                Text("Shares quota limits with a paired iPhone on the same Wi-Fi. Only use this on a trusted network; the connection isn’t encrypted.")
+                Text("Shares quota limits with a paired iPhone on the same Wi-Fi or over Tailscale. Use trusted Wi-Fi only because local traffic isn’t encrypted.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -39,6 +39,7 @@ struct IPhoneShareSettingsSection: View {
                         Divider()
                         HStack {
                             Button(showsPairing ? "Hide Pairing Details" : "Show Pairing Details") {
+                                if !showsPairing { share.refreshPairingDetails() }
                                 showsPairing.toggle()
                             }
                             Spacer(minLength: 4)
@@ -99,6 +100,11 @@ struct IPhoneShareSettingsSection: View {
                     .accessibilityLabel("Copy Pairing Token")
             }
             if let url = share.pairingURL {
+                if let remoteHost = share.remoteHost {
+                    Text("Tailscale fallback: \(remoteHost)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Button("Copy Link") { copyPairingValue(url.absoluteString, isLink: true) }
                     .accessibilityLabel("Copy Pairing Link")
             }

@@ -12,7 +12,9 @@ final class IPhoneShareStore {
     private let loadToken: () throws -> String?
     private let saveToken: (String) throws -> Void
     private let hostname: () -> String?
+    private let detectRemoteHost: () -> String?
     private(set) var token: String?
+    private(set) var remoteHost: String?
     private(set) var pairingURL: URL?
     private(set) var isReady = false
     private(set) var error: String?
@@ -29,13 +31,15 @@ final class IPhoneShareStore {
         defaults: UserDefaults = .standard, server: IPhoneLimitsServer,
         loadToken: @escaping () throws -> String? = IPhoneShareToken.read,
         saveToken: @escaping (String) throws -> Void = IPhoneShareToken.write,
-        hostname: @escaping () -> String? = IPhoneShareToken.hostname
+        hostname: @escaping () -> String? = IPhoneShareToken.hostname,
+        remoteHost: @escaping () -> String? = IPhoneShareToken.tailscaleIPv4
     ) {
         self.defaults = defaults
         self.server = server
         self.loadToken = loadToken
         self.saveToken = saveToken
         self.hostname = hostname
+        detectRemoteHost = remoteHost
         enabled = defaults.bool(forKey: Self.settingKey)
         if enabled { start() }
     }
@@ -50,6 +54,11 @@ final class IPhoneShareStore {
         } catch {
             report(error, message: "Couldn’t reset the pairing token. Your current token still works.")
         }
+    }
+
+    func refreshPairingDetails() {
+        guard let token else { return }
+        updatePairing(token)
     }
 
     private func start() {
@@ -73,6 +82,7 @@ final class IPhoneShareStore {
     private func stop() {
         server.stop()
         token = nil
+        remoteHost = nil
         pairingURL = nil
         isReady = false
         error = nil
@@ -86,7 +96,11 @@ final class IPhoneShareStore {
 
     private func updatePairing(_ token: String) {
         self.token = token
-        pairingURL = hostname().flatMap { IPhoneShareToken.pairingURL(host: $0, token: token) }
+        let detectedHost = detectRemoteHost().flatMap { $0.isEmpty ? nil : $0 }
+        remoteHost = detectedHost
+        pairingURL = hostname().flatMap {
+            IPhoneShareToken.pairingURL(host: $0, remoteHost: detectedHost, token: token)
+        }
     }
 
     private func listenerChanged(_ state: NWListener.State) {

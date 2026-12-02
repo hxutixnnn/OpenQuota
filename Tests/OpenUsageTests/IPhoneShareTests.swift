@@ -1,9 +1,32 @@
+import Darwin
 import Foundation
 import XCTest
 @testable import OpenUsage
 
 @MainActor
 final class IPhoneShareTests: XCTestCase {
+    func testTailscaleIPv4Range() {
+        for address in ["100.64.0.0", "100.81.220.45", "100.127.255.255"] {
+            XCTAssertTrue(IPhoneShareToken.isTailscaleIPv4(inet_addr(address)), address)
+        }
+        for address in ["99.64.0.0", "100.63.255.255", "100.128.0.0", "101.64.0.0", "192.168.1.1"] {
+            XCTAssertFalse(IPhoneShareToken.isTailscaleIPv4(inet_addr(address)), address)
+        }
+    }
+
+    func testPairingURLIncludesOnlyNonemptyRemoteHost() {
+        XCTAssertEqual(
+            IPhoneShareToken.pairingURL(host: "test-mac.local", remoteHost: "100.81.220.45", token: "test")?.absoluteString,
+            "openquota://pair?host=test-mac.local&port=6737&token=test&remote=100.81.220.45"
+        )
+        for remoteHost in [nil, ""] {
+            XCTAssertEqual(
+                IPhoneShareToken.pairingURL(host: "test-mac.local", remoteHost: remoteHost, token: "test")?.absoluteString,
+                "openquota://pair?host=test-mac.local&port=6737&token=test"
+            )
+        }
+    }
+
     func testRequiresBearerBeforeRoutingAndOnlyServesExactLimitsPath() throws {
         let token = try IPhoneShareToken.generate()
         let state = LocalUsageAPI.State(
@@ -29,12 +52,14 @@ final class IPhoneShareTests: XCTestCase {
     func testSettingStartsAndStopsListenerAndRotationInvalidatesOldToken() async throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "IPhoneShareTests.\(UUID().uuidString)"))
         var savedToken: String?
+        var remoteHost: String? = "100.81.220.45"
         let server = IPhoneLimitsServer(port: 0, advertise: false) {
             .init(enabledOrderedIDs: [], knownIDs: [], snapshots: [:])
         }
         let store = IPhoneShareStore(
             defaults: defaults, server: server,
-            loadToken: { savedToken }, saveToken: { savedToken = $0 }, hostname: { "test-mac.local" }
+            loadToken: { savedToken }, saveToken: { savedToken = $0 }, hostname: { "test-mac.local" },
+            remoteHost: { remoteHost }
         )
         defer { store.enabled = false }
         XCTAssertFalse(store.enabled)
@@ -53,17 +78,25 @@ final class IPhoneShareTests: XCTestCase {
         let pairing = try XCTUnwrap(URLComponents(url: XCTUnwrap(store.pairingURL), resolvingAgainstBaseURL: false))
         XCTAssertEqual(pairing.scheme, "openquota")
         XCTAssertEqual(pairing.host, "pair")
+        XCTAssertEqual(store.remoteHost, "100.81.220.45")
         XCTAssertEqual(pairing.queryItems, [
             URLQueryItem(name: "host", value: "test-mac.local"),
             URLQueryItem(name: "port", value: "6737"),
-            URLQueryItem(name: "token", value: first)
+            URLQueryItem(name: "token", value: first),
+            URLQueryItem(name: "remote", value: "100.81.220.45")
         ])
+        remoteHost = nil
+        store.refreshPairingDetails()
+        XCTAssertNil(store.remoteHost)
+        XCTAssertEqual(store.pairingURL, IPhoneShareToken.pairingURL(host: "test-mac.local", token: first))
+        remoteHost = "100.81.220.45"
 
         let firstStatus = try await request(port: port, token: first)
         XCTAssertEqual(firstStatus, 200)
         store.resetToken()
         let replacement = try XCTUnwrap(savedToken)
         XCTAssertNotEqual(first, replacement)
+        XCTAssertEqual(store.remoteHost, remoteHost)
         let oldStatus = try await request(port: port, token: first)
         let newStatus = try await request(port: port, token: replacement)
         XCTAssertEqual(oldStatus, 401)
@@ -73,6 +106,7 @@ final class IPhoneShareTests: XCTestCase {
         XCTAssertFalse(defaults.bool(forKey: IPhoneShareStore.settingKey))
         XCTAssertNil(server.boundPort)
         XCTAssertNil(store.token)
+        XCTAssertNil(store.remoteHost)
         do {
             _ = try await request(port: port, token: replacement)
             XCTFail("Listener still answered after sharing was turned off")
