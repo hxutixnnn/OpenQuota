@@ -36,12 +36,17 @@ struct IPhoneShareSettingsSection: View {
                     }
 
                     if share.isReady, let token = share.token {
+                        Divider()
                         HStack {
                             Button(showsPairing ? "Hide Pairing Details" : "Show Pairing Details") {
                                 showsPairing.toggle()
                             }
                             Spacer(minLength: 4)
-                            Button("Reset Token") { confirmsReset = true }
+                            Button(role: .destructive) {
+                                confirmsReset = true
+                            } label: {
+                                Text("Reset Token").foregroundStyle(Color.red)
+                            }
                         }
                         if showsPairing { pairingDetails(token: token) }
                     }
@@ -73,7 +78,8 @@ struct IPhoneShareSettingsSection: View {
                     .resizable()
                     .frame(width: 128, height: 128)
                     .padding(8)
-                    .background(.white)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .frame(maxWidth: .infinity)
                     .accessibilityLabel("iPhone pairing QR code")
                 Text("Scan the code in OpenQuota on your iPhone.")
                     .font(.caption)
@@ -89,19 +95,25 @@ struct IPhoneShareSettingsSection: View {
                     .textSelection(.enabled)
                     .privacySensitive()
                 Spacer(minLength: 0)
-                Button("Copy") {
-                    let pasteboard = NSPasteboard.general
-                    pasteboard.clearContents()
-                    if pasteboard.setString(token, forType: .string) {
-                        copyResult = "Token copied."
-                    } else {
-                        AppLog.error(.localAPI, "Couldn’t copy iPhone pairing token")
-                        copyResult = "Couldn’t copy the token."
-                    }
-                }
-                .accessibilityLabel("Copy Pairing Token")
+                Button("Copy Token") { copyPairingValue(token, isLink: false) }
+                    .accessibilityLabel("Copy Pairing Token")
+            }
+            if let url = share.pairingURL {
+                Button("Copy Link") { copyPairingValue(url.absoluteString, isLink: true) }
+                    .accessibilityLabel("Copy Pairing Link")
             }
             if let copyResult { Text(copyResult).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+
+    private func copyPairingValue(_ value: String, isLink: Bool) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        if pasteboard.setString(value, forType: .string) {
+            copyResult = isLink ? "Pairing link copied." : "Token copied."
+        } else {
+            AppLog.error(.localAPI, "Couldn’t copy iPhone pairing details")
+            copyResult = isLink ? "Couldn’t copy the pairing link." : "Couldn’t copy the token."
         }
     }
 
