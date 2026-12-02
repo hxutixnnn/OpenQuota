@@ -16,7 +16,9 @@ struct OpenQuotaApp: App {
                 }
             }
             .onOpenURL { url in
-                if let pairing = Pairing(link: url.absoluteString) { model.pair(pairing) }
+                if let pairing = Pairing(link: url.absoluteString) {
+                    Task { if await model.validate(pairing) == nil { model.pair(pairing) } }
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in

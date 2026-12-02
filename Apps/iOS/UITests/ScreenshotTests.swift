@@ -17,7 +17,7 @@ final class ScreenshotTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.staticTexts["Antigravity"].waitForExistence(timeout: 15))
-        save("ios-dashboard")
+        save(ProcessInfo.processInfo.environment["OPENQUOTA_SHOT_NAME"] ?? "ios-dashboard")
     }
 
     func testAddWidgets() throws {
@@ -31,6 +31,32 @@ final class ScreenshotTests: XCTestCase {
         save("ios-widget-small")
         try addWidget(home, swipes: 1)
         save("ios-widget-medium")
+    }
+
+    func testLockScreenWidget() throws {
+        XCUIDevice.shared.press(.home)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        sleep(2)
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.5)
+        try tap(home.buttons["posterboard-customize-button"], "customize")
+        sleep(2)
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.27)).tap()
+        sleep(2)
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.79)).tap()
+        sleep(2)
+        let cell = home.cells["OpenQuota"].firstMatch
+        for _ in 0..<8 where !cell.exists {
+            home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+                .press(forDuration: 0.1, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+            sleep(1)
+        }
+        try tap(cell, "OpenQuota cell")
+        sleep(2)
+        let circular = ProcessInfo.processInfo.environment["OPENQUOTA_LOCK"] == "circular"
+        home.coordinate(withNormalizedOffset: CGVector(dx: circular ? 0.28 : 0.61, dy: 0.74)).tap()
+        sleep(2)
+        save(circular ? "ios-widget-lockscreen-circular" : "ios-widget-lockscreen-rectangular")
     }
 
     private func tap(_ element: XCUIElement, _ what: String) throws {

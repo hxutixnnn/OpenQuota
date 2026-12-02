@@ -8,8 +8,14 @@ struct DashboardView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    if let error = model.error { StatusBanner(error: error, hasData: model.loaded != nil) }
+                    if let error = model.error, model.loaded != nil {
+                        StatusBanner(error: error) { confirmUnpair = true }
+                    }
                     if let loaded = model.loaded {
+                        if loaded.snapshot.providerRows.isEmpty {
+                            ContentUnavailableView("No Providers Yet", systemImage: "tray",
+                                description: Text("Turn on a provider in OpenQuota on your Mac."))
+                        }
                         ForEach(loaded.snapshot.providerRows) { ProviderCard(provider: $0) }
                         ForEach(loaded.snapshot.errors, id: \.providerID) { failure in
                             Label("\(failure.providerID.capitalized): \(failure.message)", systemImage: "exclamationmark.triangle")
@@ -17,7 +23,16 @@ struct DashboardView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         Text(updatedText(loaded)).font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
-                    } else if model.error == nil {
+                    } else if let error = model.error {
+                        ContentUnavailableView {
+                            Label(error.title, systemImage: error.symbol)
+                        } description: {
+                            Text(error.message)
+                        } actions: {
+                            Button("Retry") { Task { await model.refresh() } }.buttonStyle(.borderedProminent)
+                            Button("Pair Again") { confirmUnpair = true }
+                        }
+                    } else {
                         ProgressView().padding(.top, 80)
                     }
                 }
@@ -33,7 +48,7 @@ struct DashboardView: View {
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
             }
-            .confirmationDialog("Forget this Mac?", isPresented: $confirmUnpair, titleVisibility: .visible) {
+            .confirmationDialog("Forget This Mac?", isPresented: $confirmUnpair, titleVisibility: .visible) {
                 Button("Forget Mac", role: .destructive) { model.unpair() }
             }
         }
@@ -48,12 +63,19 @@ struct DashboardView: View {
 
 private struct StatusBanner: View {
     let error: LimitsError
-    let hasData: Bool
+    let pairAgain: () -> Void
 
     var body: some View {
-        Label(hasData ? "\(error.message) Showing the last update." : error.message, systemImage: "wifi.exclamationmark")
-            .font(.footnote)
-            .padding(12)
+        VStack(alignment: .leading, spacing: 8) {
+            Label {
+                Text("\(error.message) Showing the last update.")
+            } icon: {
+                Image(systemName: error.symbol).foregroundStyle(.orange)
+            }
+            if error == .unauthorized { Button("Pair Again", action: pairAgain).font(.footnote.weight(.semibold)) }
+        }
+        .font(.footnote)
+        .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
     }
@@ -61,24 +83,22 @@ private struct StatusBanner: View {
 
 private struct ProviderCard: View {
     let provider: ProviderRows
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(provider.name).font(.headline)
-                if let plan = provider.plan {
-                    Text(plan).font(.caption).foregroundStyle(.secondary)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(.fill.tertiary, in: Capsule())
-                }
+                if let plan = provider.plan { Text(plan).font(.subheadline).foregroundStyle(.secondary) }
                 Spacer()
                 if provider.stale { Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange) }
             }
             ForEach(provider.rows) { row in
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack {
+                    let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+                    layout {
                         Text(row.title).font(.subheadline)
-                        Spacer()
+                        if !dynamicTypeSize.isAccessibilitySize { Spacer() }
                         Text(row.headline).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                     }
                     if row.fractionUsed != nil { QuotaBar(row: row) }
