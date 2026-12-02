@@ -66,6 +66,15 @@ final class ViewerModel {
         }
     }
 
+    func setRemoteHost(_ remote: String) {
+        guard var updated = pairing else { return }
+        let trimmed = remote.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.remoteHost = trimmed.isEmpty ? nil : trimmed
+        SharedStore.pairing = updated
+        pairing = updated
+        Task { await refresh() }
+    }
+
     /// Checks a candidate pairing before saving it so a typo never replaces a working one.
     func validate(_ candidate: Pairing) async -> LimitsError? {
         do {
