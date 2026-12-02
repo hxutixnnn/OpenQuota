@@ -54,6 +54,8 @@ enum DefaultLayout {
         "openrouter.credits", "openrouter.balance",
         "openrouter.today", "openrouter.week", "openrouter.month", "openrouter.keyLimit",
 
+        "qoder.credits",
+
         "zai.session", "zai.weekly", "zai.webSearches"
     ]
 
@@ -96,6 +98,7 @@ enum DefaultLayout {
         "ollama.monthly",
         "mistral.api", "mistral.vibe",
         "openrouter.credits",
+        "qoder.credits",
         "zai.session", "zai.weekly"
     ]
 

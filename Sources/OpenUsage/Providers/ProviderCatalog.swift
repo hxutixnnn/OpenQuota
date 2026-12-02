@@ -79,6 +79,7 @@ enum ProviderCatalog {
             OllamaProvider(),
             OpenCodeProvider(),
             OpenRouterProvider(),
+            QoderProvider(),
             ZAIProvider()
         ]
         return providers

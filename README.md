@@ -19,6 +19,7 @@ reality.
 | **Antigravity quota truth** | Google's two quota servers disagree — `cloudcode-pa` has reported every bucket at 100% left while `daily-cloudcode-pa` carried the real usage. OpenQuota asks both and keeps the most-consumed bucket, so a spent week reads as spent. |
 | **Antigravity Prompt / Flow credits** | The plan's own credit balances (`availablePromptCredits` / `availableFlowCredits`) become two percent meters, read from the local Antigravity agent. The quota buckets alone can read 100% while these are nearly gone. |
 | **Abacus.AI provider** | New provider that reads the usage your `abacusai` CLI already tracks (one `get_usage` request, no turn, no credits), instead of the per-user endpoint that returns null pools for enterprise orgs. The monthly row counts down to the 1st. |
+| **Qoder provider** | New provider that reads your Qoder plan credit quota through the `qodercli` daemon already signed in on the Mac (one `get_usage_info` request, no turn, no credits). The Plan Credits row counts down to the window's `expiresAt`. |
 | **Devin Daily / Weekly pinned** | Both quota meters are in the menu bar on a fresh install instead of hiding in the popover. |
 | **Mistral provider** | Monthly API and Vibe & Studio allowances as percent meters, with pacing: the row projects where the month lands at reset and warns when the burn rate would exhaust it early. |
 | **openquota CLI** | The command-line helper installs as `openquota`, and installing it removes a stale pre-rebrand `openusage` link. |
@@ -67,6 +68,7 @@ pins and sign-ins instead of starting fresh.
 - **[Ollama](docs/providers/ollama.md)** — Ollama Cloud monthly credits (or session and weekly limits on legacy plans), purchased credits
 - **[OpenCode](docs/providers/opencode.md)** — Go session/weekly/monthly caps, Zen spend, local daily spend
 - **[OpenRouter](docs/providers/openrouter.md)** — credit balance, daily/weekly/monthly spend (API key)
+- **[Qoder](docs/providers/qoder.md)** — plan credit quota from the `qodercli` daemon
 - **[Z.ai](docs/providers/zai.md)** — session, weekly, web-search quotas (GLM Coding Plan, API key)
 
 Most providers reuse the credentials already on your machine (keychain, auth files,

@@ -286,3 +286,14 @@ extension AntigravityError: CategorizedError {
         }
     }
 }
+
+extension QoderError: CategorizedError {
+    var errorCategory: ErrorCategory {
+        switch self {
+        case .cliNotFound, .notLoggedIn: .notLoggedIn
+        case .timedOut: .network
+        case .invalidResponse: .decoding
+        case .noQuota: .notAvailable
+        }
+    }
+}
