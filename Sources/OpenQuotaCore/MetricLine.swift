@@ -3,12 +3,12 @@ import Foundation
 /// Provider output normalized into a small app-owned vocabulary.
 ///
 /// This mirrors the old JavaScript plugin contract while keeping rendering decisions in Swift.
-enum ProgressFormat: Hashable, Sendable, Codable {
+package enum ProgressFormat: Hashable, Sendable, Codable {
     case percent
     case dollars
     case count(suffix: String)
 
-    var metricKind: MetricKind {
+    package var metricKind: MetricKind {
         switch self {
         case .percent:
             return .percent
@@ -19,7 +19,7 @@ enum ProgressFormat: Hashable, Sendable, Codable {
         }
     }
 
-    var countSuffix: String? {
+    package var countSuffix: String? {
         if case .count(let suffix) = self { return suffix }
         return nil
     }
@@ -35,7 +35,7 @@ enum ProgressFormat: Hashable, Sendable, Codable {
         case count
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         switch try container.decode(Kind.self, forKey: .kind) {
         case .percent:
@@ -47,7 +47,7 @@ enum ProgressFormat: Hashable, Sendable, Codable {
         }
     }
 
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
         case .percent:
@@ -64,19 +64,19 @@ enum ProgressFormat: Hashable, Sendable, Codable {
 /// One column of a `.chart` line: a day's value, its axis label ("Jun 21"), and the pre-formatted
 /// readout shown on hover ("222M tokens"). The producer formats `valueLabel` so the chart stays a dumb
 /// renderer of already-priced numbers, the same split the spend tiles use.
-struct MetricChartPoint: Hashable, Sendable, Codable {
-    var value: Double
-    var label: String
-    var valueLabel: String?
+package struct MetricChartPoint: Hashable, Sendable, Codable {
+    package var value: Double
+    package var label: String
+    package var valueLabel: String?
 
-    /// The hover readout for this day: the producer's pre-formatted label, or a compact token count as a
-    /// fallback. One definition so the inline sparkline and the detail popover never format it differently.
-    var readout: String {
-        valueLabel ?? (MetricFormatter.number(value, kind: .count, style: .row) + " tokens")
+    package init(value: Double, label: String, valueLabel: String? = nil) {
+        self.value = value
+        self.label = label
+        self.valueLabel = valueLabel
     }
 }
 
-enum MetricLine: Hashable, Sendable, Codable {
+package enum MetricLine: Hashable, Sendable, Codable {
     case text(label: String, value: String, colorHex: String? = nil, subtitle: String? = nil)
     /// A small day-by-day bar chart (the Usage Trend row). Carries the raw per-day points plus an
     /// optional source note; the view formats and draws them. Unbounded, never pinned to the menu bar.
@@ -114,7 +114,7 @@ enum MetricLine: Hashable, Sendable, Codable {
     )
     case badge(label: String, text: String, colorHex: String? = nil, subtitle: String? = nil)
 
-    var label: String {
+    package var label: String {
         switch self {
         case .text(let label, _, _, _),
              .progress(let label, _, _, _, _, _, _),
@@ -128,9 +128,9 @@ enum MetricLine: Hashable, Sendable, Codable {
     /// The badge label that marks a provider-level error line (produced by `ProviderSnapshot.error`).
     /// Shared so the producer and `isError`'s detection are compile-time coupled and can't drift apart —
     /// a silent drift would let a failed provider's error render as a normal pill and cache stale data.
-    static let errorBadgeLabel = "Error"
+    package static let errorBadgeLabel = "Error"
 
-    var isError: Bool {
+    package var isError: Bool {
         if case .badge(let label, _, _, _) = self {
             return label == Self.errorBadgeLabel
         }
@@ -138,11 +138,11 @@ enum MetricLine: Hashable, Sendable, Codable {
     }
 
     /// The shared "no usage data" placeholder badge, shown when a provider returns no metric lines.
-    static let noUsageData = MetricLine.badge(label: "Status", text: "No usage data", colorHex: "#A3A3A3")
+    package static let noUsageData = MetricLine.badge(label: "Status", text: "No usage data", colorHex: "#A3A3A3")
 
     /// Append `noUsageData` when nothing was produced, so an empty result reads as a clear status
     /// instead of a blank tile.
-    static func appendNoDataIfNeeded(_ lines: inout [MetricLine]) {
+    package static func appendNoDataIfNeeded(_ lines: inout [MetricLine]) {
         if lines.isEmpty {
             lines.append(.noUsageData)
         }
@@ -176,7 +176,7 @@ enum MetricLine: Hashable, Sendable, Codable {
         case chart
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let label = try container.decode(String.self, forKey: .label)
         switch try container.decode(LineType.self, forKey: .type) {
@@ -222,7 +222,7 @@ enum MetricLine: Hashable, Sendable, Codable {
         }
     }
 
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
         case .text(let label, let value, let colorHex, let subtitle):

@@ -5,12 +5,15 @@ A high-level map of how OpenQuota is put together, for people working on the cod
 
 ## The shape of the app
 
-OpenQuota is a SwiftPM package with a shared module and two thin executables — there is no Xcode project.
+OpenQuota is a SwiftPM package with a shared core, a macOS implementation module, and two thin
+executables — there is no Xcode project.
 The main executable is a menu-bar app: a SwiftUI interface hosted inside an AppKit status item and panel.
 The code is grouped by role:
 
 - `App/` — startup and the AppKit bridge (status item, panel, the app entry point).
-- `Models/` — the small value types the rest of the app speaks in (`MetricLine`, `WidgetData`, descriptors).
+- `Sources/OpenQuotaCore/` — normalized metrics, snapshots, widget values and descriptors, and the
+  credential-free `/v1/limits` format. This Foundation-only library builds for macOS 15 and iOS 18.
+- `Models/` in `OpenUsage` — macOS layout models, widget presentation, and provider-specific helpers.
 - `Providers/` — one folder per provider (Claude, Codex, Cursor, Devin, Grok, OpenCode, …).
 - `Stores/` — the mutable state the UI observes.
 - `Services/` — shared infrastructure (HTTP, the local API, process running).
@@ -29,6 +32,8 @@ and exits; `--force` constructs the canonical `ProviderCatalog` and calls `Widge
 refresh path before reading. Providers annotate the scalar resources they export through the stable
 limits contract; the CLI and `/v1/limits` share one serializer over those same normalized snapshots.
 It never launches the GUI or duplicates provider, auth, pricing, or mapping logic.
+An iOS viewer can import `OpenQuotaCore` and call `LimitsSnapshot.decode(from:)` to read that same
+JSON without linking provider clients or accessing credentials.
 
 ## The provider pipeline
 

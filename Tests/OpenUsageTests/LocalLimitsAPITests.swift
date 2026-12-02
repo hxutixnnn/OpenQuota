@@ -1,4 +1,5 @@
 import XCTest
+import OpenQuotaCore
 @testable import OpenUsage
 
 final class LocalLimitsAPITests: XCTestCase {
@@ -100,6 +101,74 @@ final class LocalLimitsAPITests: XCTestCase {
 
         XCTAssertEqual(usageLine["used"] as? Double, 73)
         XCTAssertEqual(limitsSession["used"] as? Double, 73)
+    }
+
+    func testCoreDecodesTheMacLimitsResponse() throws {
+        let provider = Provider(id: "codex", displayName: "Codex", icon: .providerMark("codex"))
+        let session = WidgetDescriptor.percent(id: "codex.session", provider: provider, title: "Session")
+            .exportingLimit("session", unit: "percent")
+        let credits = WidgetDescriptor.combined(
+            id: "codex.credits", provider: provider, title: "Credits", metricLabel: "Credits"
+        ).exportingLimit("credits", kind: .balance, unit: "credits", source: .value(kind: .count))
+        let reset = fetchedAt.addingTimeInterval(3_600)
+        let expiry = fetchedAt.addingTimeInterval(7_200)
+        let snapshot = ProviderSnapshot(
+            providerID: "codex", displayName: "Codex",
+            lines: [
+                .progress(label: "Session", used: 42, limit: 100, format: .percent, resetsAt: reset),
+                .values(label: "Credits", values: [MetricValue(number: 2, kind: .count, estimated: true)],
+                        expiriesAt: [expiry, reset])
+            ],
+            refreshedAt: fetchedAt
+        )
+        var state = makeState(snapshot: snapshot, descriptors: [session, credits])
+        state.enabledOrderedIDs.append("claude")
+        state.errors["claude"] = "Not logged in"
+        let response = LocalUsageAPI.respond(method: "GET", path: "/v1/limits", state: state)
+        let decoded = try LimitsSnapshot.decode(from: XCTUnwrap(response.body))
+        let codex = try XCTUnwrap(decoded.providers["codex"])
+        let usage = try XCTUnwrap(codex.resources["session"])
+        let balance = try XCTUnwrap(codex.resources["credits"])
+
+        XCTAssertEqual(decoded.generatedAt, generatedAt)
+        XCTAssertEqual(codex.fetchedAt, fetchedAt)
+        XCTAssertEqual(codex.expiresAt, fetchedAt.addingTimeInterval(RefreshSetting.interval))
+        XCTAssertNil(codex.plan)
+        XCTAssertFalse(codex.stale)
+        XCTAssertEqual(usage.kind, .consumption)
+        XCTAssertEqual(usage.used, 42)
+        XCTAssertEqual(usage.resetsAt, reset)
+        XCTAssertEqual(balance.kind, .balance)
+        XCTAssertEqual(balance.available, 2)
+        XCTAssertEqual(balance.expiresAt, [reset, expiry])
+        XCTAssertEqual(balance.estimated, true)
+        XCTAssertNil(balance.limit)
+        XCTAssertEqual(decoded.errors.first?.providerID, "claude")
+        XCTAssertEqual(decoded.errors.first?.message, "Not logged in")
+    }
+
+    func testCoreRejectsUnsupportedSchemaAndInvalidTimestamp() {
+        let unsupported = #"{"schema":"openusage.limits.v2","generatedAt":"2026-07-13T01:40:00.000Z","providers":{},"errors":[]}"#
+        let invalid = #"{"schema":"openusage.limits.v1","generatedAt":"not a date","providers":{},"errors":[]}"#
+
+        XCTAssertThrowsError(try LimitsSnapshot.decode(from: Data(unsupported.utf8)))
+        XCTAssertThrowsError(try LimitsSnapshot.decode(from: Data(invalid.utf8)))
+    }
+
+    func testLimitsEncodingFailureIsNotAnEmptySuccess() throws {
+        let provider = Provider(id: "codex", displayName: "Codex", icon: .providerMark("codex"))
+        let session = WidgetDescriptor.percent(id: "codex.session", provider: provider, title: "Session")
+            .exportingLimit("session", unit: "percent")
+        let snapshot = ProviderSnapshot(
+            providerID: "codex", displayName: "Codex",
+            lines: [.progress(label: "Session", used: .infinity, limit: 100, format: .percent)],
+            refreshedAt: fetchedAt
+        )
+        let state = makeState(snapshot: snapshot, descriptors: [session])
+        let response = LocalUsageAPI.respond(method: "GET", path: "/v1/limits", state: state)
+
+        XCTAssertEqual(response.status, 500)
+        XCTAssertEqual(try json(response.body)["error"] as? String, "encoding_failed")
     }
 
     func testKnownProviderRouteUsesSameEnvelopeAndReportsMissingSnapshotAsEmpty() throws {

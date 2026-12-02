@@ -139,10 +139,8 @@ public struct UsageReader {
         )
         let path = requestedToken.map { "/v1/limits/\($0)" } ?? "/v1/limits"
         let response = LocalUsageAPI.respond(method: "GET", path: path, state: state)
-        guard let data = response.body else {
-            // Unreachable in practice: the token was validated above and the limits routes always
-            // produce a body for a known token. Fail loudly rather than print nothing.
-            throw UsageReaderError.refreshFailed(warnings.first ?? "local read produced no data")
+        guard response.status == 200, let data = response.body else {
+            throw UsageReaderError.refreshFailed("could not serialize the local limits snapshot")
         }
         return UsageReadResult(data: data, warnings: warnings)
     }
