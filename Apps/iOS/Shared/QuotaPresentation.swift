@@ -134,7 +134,7 @@ struct QuotaRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(.fill.tertiary, lineWidth: lineWidth)
+            Circle().stroke(row.fractionUsed ?? 0 >= 1 ? row.severity.color.opacity(0.35) : Color.gray.opacity(0.2), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: 1 - (row.fractionUsed ?? 1))
                 .stroke(row.severity.color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))

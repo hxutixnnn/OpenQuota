@@ -7,6 +7,24 @@ enum LimitsError: Error, Equatable {
     case unreachable
     case invalidResponse
 
+    var symbol: String {
+        switch self {
+        case .unauthorized: "key.slash"
+        case .notPaired: "qrcode.viewfinder"
+        case .unreachable: "wifi.exclamationmark"
+        case .invalidResponse: "exclamationmark.triangle"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .unauthorized: "Pairing Rejected"
+        case .notPaired: "Not Paired"
+        case .unreachable: "Can't Reach Your Mac"
+        case .invalidResponse: "Unexpected Response"
+        }
+    }
+
     var message: String {
         switch self {
         case .notPaired: "Not paired with a Mac"

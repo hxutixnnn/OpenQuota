@@ -87,7 +87,7 @@ struct QuotaWidgetView: View {
     var body: some View {
         if let provider = entry.provider, let primary = provider.primary {
             switch family {
-            case .accessoryCircular: circular(primary)
+            case .accessoryCircular: circular(provider, primary)
             case .accessoryRectangular: rectangular(provider)
             case .systemMedium: medium(provider)
             default: small(provider, primary)
@@ -107,28 +107,33 @@ struct QuotaWidgetView: View {
         }
     }
 
-    private func circular(_ primary: QuotaRow) -> some View {
-        ZStack {
-            QuotaRing(row: primary, lineWidth: 5)
+    private func circular(_ provider: ProviderRows, _ primary: QuotaRow) -> some View {
+        Gauge(value: 1 - (primary.fractionUsed ?? 1)) {
+            Text(String(provider.name.prefix(2)))
+        } currentValueLabel: {
             Text(primary.headline.replacingOccurrences(of: " left", with: ""))
-                .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.5)
         }
-        .padding(2)
+        .gaugeStyle(.accessoryCircularCapacity)
+        .widgetAccentable()
     }
 
     private func rectangular(_ provider: ProviderRows) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(provider.name).font(.caption.weight(.semibold))
+        VStack(alignment: .leading, spacing: 2) {
+            Text(provider.name).font(.caption.weight(.semibold)).lineLimit(1)
             ForEach(provider.rows.prefix(2)) { row in
-                HStack(spacing: 6) {
-                    Text(row.title).font(.caption2).lineLimit(1)
-                    Spacer(minLength: 0)
-                    Text(row.headline.replacingOccurrences(of: " left", with: "")).font(.caption2.monospacedDigit())
+                if let used = row.fractionUsed {
+                    Gauge(value: 1 - used) {
+                        Text(row.title).lineLimit(1)
+                    } currentValueLabel: {
+                        Text(row.headline.replacingOccurrences(of: " left", with: ""))
+                    }
+                    .gaugeStyle(.accessoryLinearCapacity)
+                    .font(.caption2)
                 }
-                if row.fractionUsed != nil { QuotaBar(row: row) }
             }
         }
+        .widgetAccentable()
     }
 
     private func small(_ provider: ProviderRows, _ primary: QuotaRow) -> some View {
@@ -137,20 +142,24 @@ struct QuotaWidgetView: View {
             ZStack {
                 QuotaRing(row: primary, lineWidth: 8)
                 VStack(spacing: 0) {
+                    if primary.severity == QuotaSeverity.critical { Image(systemName: "flame.fill").font(.caption).foregroundStyle(.red) }
                     Text(primary.headline.replacingOccurrences(of: " left", with: ""))
                         .font(.title3.weight(.semibold).monospacedDigit()).minimumScaleFactor(0.6)
+                        .foregroundStyle(primary.severity == QuotaSeverity.critical ? Color.red : Color.primary)
                     if primary.fractionUsed != nil { Text("left").font(.caption2).foregroundStyle(.secondary) }
                 }
             }
             .padding(.horizontal, 14)
-            Text(primary.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity)
+            Text(primary.resetText ?? primary.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                .minimumScaleFactor(0.8).frame(maxWidth: .infinity)
         }
     }
 
     private func medium(_ provider: ProviderRows) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             header(provider)
-            ForEach(provider.rows.prefix(3)) { row in
+            let ranked = provider.rows.sorted { ($0.fractionUsed ?? -1) > ($1.fractionUsed ?? -1) }
+            ForEach(ranked.prefix(3)) { row in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Text(row.title).font(.caption2).lineLimit(1)
@@ -160,6 +169,7 @@ struct QuotaWidgetView: View {
                     if row.fractionUsed != nil { QuotaBar(row: row) }
                 }
             }
+            if ranked.count > 3 { Text("+\(ranked.count - 3) more").font(.caption2).foregroundStyle(.secondary) }
             Spacer(minLength: 0)
         }
     }

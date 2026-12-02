@@ -7,7 +7,7 @@ import `OpenQuotaCore` only for `LimitsSnapshot.decode(from:)`; no provider code
 ## Pair
 
 1. On the Mac, turn on iPhone sharing and show the pairing QR code.
-2. In the app, tap **Scan QR**. You can also paste the `openquota://pair?host=&port=&token=` link, pick the
+2. In the app, tap **Scan QR** (the scanner has a Close button). You can also paste the `openquota://pair?host=&port=&token=` link (a link opened from outside is validated before it replaces the current pairing), pick the
    Mac from the Bonjour list (you still type the token), or enter host, port and token by hand.
 3. The app checks the pairing with a live request before saving it.
 
@@ -18,9 +18,9 @@ unreachable. The token is stored in plain App Group defaults and sent over plain
 
 ## Widgets
 
-- Small: ring with the tightest quota of one provider.
-- Medium: up to three quota bars for one provider.
-- Lock screen: circular (ring) and rectangular (title plus two bars).
+- Small: ring with the tightest quota of one provider. A fully used quota turns red with a flame and shows the reset time.
+- Medium: the three tightest quota bars for one provider, plus "+N more".
+- Lock screen: circular gauge with a provider monogram, and rectangular (two linear gauges).
 - Long-press the widget → Edit Widget to choose the provider; the default is the first provider.
 
 ## Install on your iPhone

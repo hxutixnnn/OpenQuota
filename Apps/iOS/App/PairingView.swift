@@ -54,11 +54,18 @@ struct PairingView: View {
             .overlay { if isChecking { ProgressView() } }
         }
         .sheet(isPresented: $showScanner) {
-            QRScannerView { code in
-                showScanner = false
-                submit(Pairing(link: code))
+            NavigationStack {
+                QRScannerView { code in
+                    showScanner = false
+                    submit(Pairing(link: code))
+                }
+                .ignoresSafeArea()
+                .navigationTitle("Scan QR Code")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Close") { showScanner = false } }
+                }
             }
-            .ignoresSafeArea()
         }
         .onAppear { browser.start() }
         .onDisappear { browser.stop() }
