@@ -3,6 +3,8 @@ import SwiftUI
 struct DashboardView: View {
     let model: ViewerModel
     @State private var confirmUnpair = false
+    @State private var editRemote = false
+    @State private var remoteText = ""
 
     var body: some View {
         NavigationStack {
@@ -44,9 +46,24 @@ struct DashboardView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        Button("Remote Host", systemImage: "network") {
+                            remoteText = model.pairing?.remoteHost ?? ""
+                            editRemote = true
+                        }
                         Button("Pair Again", systemImage: "qrcode.viewfinder") { confirmUnpair = true }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
+            }
+            .alert("Remote Host", isPresented: $editRemote) {
+                TextField("100.x.y.z or mac.ts.net", text: $remoteText)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Save") { model.setRemoteHost(remoteText) }
+                if model.pairing?.remoteHost != nil {
+                    Button("Clear", role: .destructive) { model.setRemoteHost("") }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Used when your Mac isn't reachable over Wi-Fi, for example through Tailscale.")
             }
             .confirmationDialog("Forget This Mac?", isPresented: $confirmUnpair, titleVisibility: .visible) {
                 Button("Forget Mac", role: .destructive) { model.unpair() }

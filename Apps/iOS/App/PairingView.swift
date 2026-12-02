@@ -7,6 +7,7 @@ struct PairingView: View {
     @State private var host = ""
     @State private var port = String(Pairing.defaultPort)
     @State private var token = ""
+    @State private var remote = ""
     @State private var showScanner = false
     @State private var message: String?
     @State private var isChecking = false
@@ -41,8 +42,10 @@ struct PairingView: View {
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("Port", text: $port).keyboardType(.numberPad)
                     SecureField("Token", text: $token)
+                    TextField("Remote / Tailscale Host (Optional)", text: $remote, prompt: Text("100.x.y.z or mac.ts.net"))
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button("Pair") {
-                        submit(Int(port).map { Pairing(host: host, port: $0, token: token) })
+                        submit(Int(port).map { Pairing(host: host, port: $0, token: token, remoteHost: remote) })
                     }.disabled(host.isEmpty || token.isEmpty)
                 }
                 if let message {

@@ -29,7 +29,7 @@ enum LimitsError: Error, Equatable {
         switch self {
         case .notPaired: "Not paired with a Mac"
         case .unauthorized: "The token was rejected. Pair again."
-        case .unreachable: "Can't reach your Mac. Is OpenQuota running on the same Wi-Fi?"
+        case .unreachable: "Can't reach your Mac over Wi-Fi or Tailscale. Is it awake with OpenQuota running?"
         case .invalidResponse: "Your Mac sent something unexpected."
         }
     }
@@ -45,8 +45,19 @@ struct LoadedSnapshot: Sendable {
 enum LimitsClient {
     static func fetch(_ pairing: Pairing) async throws -> LoadedSnapshot {
         guard let url = pairing.limitsURL else { throw LimitsError.invalidResponse }
-        var request = URLRequest(url: url, timeoutInterval: 8)
-        request.setValue("Bearer \(pairing.token)", forHTTPHeaderField: "Authorization")
+        guard let remote = pairing.remoteLimitsURL else {
+            return try await fetch(url, token: pairing.token, timeout: 8)
+        }
+        do {
+            return try await fetch(url, token: pairing.token, timeout: 3)
+        } catch LimitsError.unreachable {
+            return try await fetch(remote, token: pairing.token, timeout: 8)
+        }
+    }
+
+    private static func fetch(_ url: URL, token: String, timeout: TimeInterval) async throws -> LoadedSnapshot {
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let data: Data
         let response: URLResponse
         do {

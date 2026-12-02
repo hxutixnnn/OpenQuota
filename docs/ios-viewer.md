@@ -16,6 +16,10 @@ so the app and widgets read the same data. The widget fetches live when WidgetKi
 (every ~15 minutes) and falls back to the cached snapshot, marked with a `wifi.slash` icon, when the Mac is
 unreachable. The token is stored in plain App Group defaults and sent over plain HTTP on the local network.
 
+## Away from home (Tailscale)
+
+Add an optional Tailscale host so the app and widgets keep working off your Wi-Fi: the pairing link takes `&remote=<host>` (an IP like `100.x.y.z`, a `*.ts.net` name, `host:port`, or an `http(s)://` address), the manual form has a Remote / Tailscale Host field, and the app's menu has Remote Host to add, change or clear it later. The phone tries your Mac on the local network first (3 seconds), then the remote host. A rejected token is never retried elsewhere.
+
 ## Widgets
 
 - Small: ring with the tightest quota of one provider. A fully used quota turns red with a flame and shows the reset time.
