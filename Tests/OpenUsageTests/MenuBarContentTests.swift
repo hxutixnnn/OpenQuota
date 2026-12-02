@@ -123,29 +123,52 @@ final class MenuBarContentTests: XCTestCase {
         XCTAssertEqual(back.groups.first?.metrics.map(\.id), ["a.weekly"])
     }
 
-    func testExhaustedMonthlyQuotaHidesWithARealMonthLength() {
-        // Mistral reports a 31-day month, not a flat 30, so the rule keys on the window's length
-        // instead of one exact constant. The provider keeps its other pin.
+    func testExhaustedQuotaHidesTheWholeProviderSegment() {
+        // The strip hides the provider, not just the spent row: its other pins would keep reading as if
+        // the provider had room, and its bars would still advertise a fill. A neighbour keeps its slot.
         let content = MenuBarContentBuilder.build(
+            groups: [
+                group("a", weekly("a.weekly", "Weekly", used: 100), percent("a.session", "Session", 40)),
+                group("b", percent("b.session", "Session", 30))
+            ],
+            data: { $0.sample }
+        )
+
+        XCTAssertEqual(content.groups.map(\.providerID), ["b"])
+        XCTAssertEqual(content.groups[0].metrics.map(\.id), ["b.session"])
+        XCTAssertEqual(content.bars.map(\.id), ["b.session"])
+    }
+
+    func testExhaustedMonthlyQuotaHidesTheWholeProviderWithARealMonthLength() {
+        // Mistral reports a 31-day month, not a flat 30, so the rule keys on the window's length
+        // instead of one exact constant. The whole segment leaves and returns together.
+        let spent = MenuBarContentBuilder.build(
             groups: [group("a", monthly("a.month", "API Allowance", used: 100, days: 31), percent("a.other", "Other", 40))],
             data: { $0.sample }
         )
-        XCTAssertEqual(content.groups[0].metrics.map(\.id), ["a.other"])
-        XCTAssertEqual(content.bars.map(\.id), ["a.other"])
+        XCTAssertTrue(spent.isEmpty)
+
+        let refilled = MenuBarContentBuilder.build(
+            groups: [group("a", monthly("a.month", "API Allowance", used: 99, days: 31), percent("a.other", "Other", 40))],
+            data: { $0.sample }
+        )
+        XCTAssertEqual(refilled.groups.first?.metrics.map(\.id), ["a.month", "a.other"])
     }
 
-    func testExhaustedSessionAndDailyPinsStay() {
-        // Shorter windows are not hidden: a spent session or day is still the number worth seeing.
+    func testExhaustedSessionAndDailyPinsKeepTheirProvider() {
+        // Shorter windows are not hidden: a spent session or day is still the number worth seeing, and
+        // the provider stays.
         let content = MenuBarContentBuilder.build(
             groups: [group("a",
                 timedPercent("a.session", "Session", used: 100, periodMs: MetricPeriod.sessionMs),
                 timedPercent("a.day", "Daily", used: 100, periodMs: MetricPeriod.dayMs))],
             data: { $0.sample }
         )
+        XCTAssertEqual(content.groups.map(\.providerID), ["a"])
         XCTAssertEqual(content.groups[0].metrics.map(\.id), ["a.session", "a.day"])
     }
 
-    func testUnderLimitAndUnboundedMonthlyRowsStay() {
+    func testUnderLimitAndUnboundedMonthlyRowsKeepTheirProvider() {
         // 99% is not used up, and a monthly row with no limit (a spend tally) has nothing to exhaust.
         var unboundedMonth = WidgetData(title: "Spend", icon: .providerMark("cursor"), kind: .dollars, used: 40, limit: nil)
         unboundedMonth.periodDurationMs = MetricPeriod.monthMs
@@ -155,6 +178,7 @@ final class MenuBarContentTests: XCTestCase {
                 descriptor("a.spend", "Spend", unboundedMonth))],
             data: { $0.sample }
         )
+        XCTAssertEqual(content.groups.map(\.providerID), ["a"])
         XCTAssertEqual(content.groups[0].metrics.map(\.id), ["a.month", "a.spend"])
     }
 
