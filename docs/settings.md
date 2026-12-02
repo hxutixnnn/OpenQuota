@@ -20,6 +20,17 @@ same iCloud account. Settings shows the five-minute write cadence and each Mac's
 time; it also reports unavailable iCloud, loading, write, and malformed-file states. See
 [iCloud Sync](icloud-sync.md) for what is included and which surfaces use the combined values.
 
+## iPhone
+
+**Share With iPhone** is off by default. Turn it on and allow local network access if macOS asks.
+On the same Wi-Fi, open **Show Pairing Details** on the Mac and scan the code in OpenQuota on
+your iPhone, or copy the pairing token for manual setup. **Reset Token** disconnects previously
+paired phones until they pair again. Turning sharing off stops the network service.
+
+Use this only on a trusted network. The pairing token restricts access but does not encrypt the
+connection: someone who can observe the network may see your quota data and token. Don’t share
+the token or QR code or forward the port to the internet.
+
 ## Appearance
 
 | Setting | Options | What it does |
