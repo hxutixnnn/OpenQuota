@@ -178,6 +178,8 @@ cat >"$APP_CONTENTS/Info.plist" <<PLIST
   <key>CFBundleIconName</key><string>AppIcon</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSUIElement</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>Share quota limits with your paired iPhone on your local network.</string>
+  <key>NSBonjourServices</key><array><string>_openquota._tcp</string></array>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>SUFeedURL</key><string>$FEED_URL</string>

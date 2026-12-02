@@ -190,6 +190,14 @@ All responses include permissive CORS headers (`Access-Control-Allow-Origin: *`,
 
 The server only listens on the loopback interface (`127.0.0.1`), so it is not reachable from other machines on your network. Because the CORS header is permissive, though, a web page open in your browser can read your usage snapshots from this API while the app is running. The data exposed is the same usage numbers shown in the menu bar — no credentials or tokens are ever served. This matches the original app's behavior so existing integrations keep working.
 
+## Optional iPhone sharing
+
+**Share With iPhone** starts a separate listener on port **6737** and advertises it through Bonjour
+as `_openquota._tcp` with `v=1`. It accepts only `GET /v1/limits`, with the same JSON as the loopback
+endpoint, and requires `Authorization: Bearer <pairing token>`. Missing or incorrect tokens return
+**401**; other routes with a valid token return **404**. The loopback server on port 6736 is unchanged.
+The LAN connection uses unencrypted HTTP, so only turn this on on a trusted network.
+
 ## Caching behavior
 
 The API serves whatever the app is showing: only successful fetches replace data, so a failed refresh never blanks the API — you keep getting the last good snapshot. See [Refreshing & caching](refreshing.md).
