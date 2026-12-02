@@ -33,7 +33,9 @@ refresh path before reading. Providers annotate the scalar resources they export
 limits contract; the CLI and `/v1/limits` share one serializer over those same normalized snapshots.
 It never launches the GUI or duplicates provider, auth, pricing, or mapping logic.
 An iOS viewer can import `OpenQuotaCore` and call `LimitsSnapshot.decode(from:)` to read that same
-JSON without linking provider clients or accessing credentials.
+JSON without linking provider clients or accessing credentials. `Apps/iOS` is that viewer: an app plus a
+WidgetKit extension that share paired-Mac settings and a cached snapshot through an App Group. See
+[iPhone viewer](ios-viewer.md).
 
 ## The provider pipeline
 
