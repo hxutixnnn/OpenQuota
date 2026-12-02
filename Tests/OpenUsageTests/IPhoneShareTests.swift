@@ -49,6 +49,28 @@ final class IPhoneShareTests: XCTestCase {
         XCTAssertEqual(respond("GET /v1/limits", auth), loopback)
     }
 
+    func testListenerAcceptsRequestsOnBothIPFamilies() async throws {
+        let token = try IPhoneShareToken.generate()
+        let server = IPhoneLimitsServer(port: 0, advertise: false) {
+            .init(enabledOrderedIDs: [], knownIDs: [], snapshots: [:])
+        }
+        defer { server.stop() }
+        let ready = expectation(description: "Listener ready")
+        server.start(token: token) { state in
+            if case .failed(let error) = state { XCTFail(error.localizedDescription) }
+            ready.fulfill()
+        }
+        await fulfillment(of: [ready], timeout: 3)
+        let port = try XCTUnwrap(server.boundPort)
+
+        for host in ["127.0.0.1", "[::1]"] + [IPhoneShareToken.tailscaleIPv4()].compactMap({ $0 }) {
+            let unauthorized = try await request(host: host, port: port, token: nil)
+            let authorized = try await request(host: host, port: port, token: token)
+            XCTAssertEqual(unauthorized, 401, host)
+            XCTAssertEqual(authorized, 200, host)
+        }
+    }
+
     func testSettingStartsAndStopsListenerAndRotationInvalidatesOldToken() async throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "IPhoneShareTests.\(UUID().uuidString)"))
         var savedToken: String?
@@ -115,10 +137,12 @@ final class IPhoneShareTests: XCTestCase {
         }
     }
 
-    private func request(port: UInt16, token: String) async throws -> Int {
-        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/v1/limits"))
+    private func request(host: String = "127.0.0.1", port: UInt16, token: String?) async throws -> Int {
+        let url = try XCTUnwrap(URL(string: "http://\(host):\(port)/v1/limits"))
         var request = URLRequest(url: url, timeoutInterval: 2)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let token {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         let (_, response) = try await URLSession.shared.data(for: request)
         return try XCTUnwrap(response as? HTTPURLResponse).statusCode
     }

@@ -1,5 +1,4 @@
 import Foundation
-import Network
 import Observation
 
 @MainActor
@@ -70,12 +69,8 @@ final class IPhoneShareStore {
             return
         }
         updatePairing(saved)
-        do {
-            try server.start(token: saved) { [weak self] state in
-                self?.listenerChanged(state)
-            }
-        } catch {
-            reportNetworkError(error)
+        server.start(token: saved) { [weak self] state in
+            self?.listenerChanged(state)
         }
     }
 
@@ -103,16 +98,16 @@ final class IPhoneShareStore {
         }
     }
 
-    private func listenerChanged(_ state: NWListener.State) {
+    private func listenerChanged(_ state: IPhoneLimitsServer.State) {
         switch state {
         case .ready:
             isReady = true
             error = nil
-        case .waiting(let error), .failed(let error):
+        case .failed(let error):
             isReady = false
             reportNetworkError(error)
-        default:
-            break
+        case .discoveryFailed:
+            error = "Automatic discovery is unavailable. Check macOS Local Network access or use the pairing link."
         }
     }
 

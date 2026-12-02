@@ -1,22 +1,34 @@
 import CryptoKit
+import Darwin
 import Foundation
-import Network
 
 @MainActor
-final class IPhoneLimitsServer {
+final class IPhoneLimitsServer: NSObject, @preconcurrency NetServiceDelegate {
     nonisolated static let port: UInt16 = 6737
-    static let serviceType = "_openquota._tcp"
+    private static let serviceType = "_openquota._tcp."
     private static let headLimit = 8192
     private static let maxConnections = 16
+    private static let idleTimeout: DispatchTimeInterval = .seconds(5)
+    private static let headTerminator = Data("\r\n\r\n".utf8)
 
-    private let queue = DispatchQueue(label: "openquota.iphone-limits")
+    enum State {
+        case ready
+        case failed(Error)
+        case discoveryFailed
+    }
+
+    private let queue = DispatchQueue.main
     private let state: @MainActor () -> LocalUsageAPI.State
     private let requestedPort: UInt16
     private let advertise: Bool
-    private var listener: NWListener?
-    private var generation = UUID()
-    private var clients: [UUID: NWConnection] = [:]
+    private var listener: DispatchSourceRead?
+    private var closingListener = false
+    private var pendingStart: (() -> Void)?
+    private var service: NetService?
+    private var onState: ((State) -> Void)?
+    private var clients: [Int32: Client] = [:]
     private var token: String?
+    private(set) var boundPort: UInt16?
 
     init(port: UInt16 = port, advertise: Bool = true, state: @escaping @MainActor () -> LocalUsageAPI.State) {
         requestedPort = port
@@ -24,33 +36,49 @@ final class IPhoneLimitsServer {
         self.state = state
     }
 
-    func start(token: String, onState: @escaping @MainActor (NWListener.State) -> Void) throws {
+    isolated deinit {
         stop()
-        let port = requestedPort == 0 ? .any : NWEndpoint.Port(integerLiteral: requestedPort)
-        let listener = try NWListener(using: .tcp, on: port)
-        if advertise {
-            listener.service = .init(type: Self.serviceType, txtRecord: NWTXTRecord(["v": "1"]))
-        }
-        let generation = self.generation
-        listener.stateUpdateHandler = { [weak self] status in
-            Task { @MainActor in
-                guard let self, self.generation == generation else { return }
-                onState(status)
-                if case .failed = status { self.stop() }
-            }
-        }
-        listener.newConnectionHandler = { [weak self] connection in
-            Task { @MainActor in
-                guard let self, self.generation == generation else { connection.cancel(); return }
-                self.accept(connection)
-            }
-        }
-        self.token = token
-        self.listener = listener
-        listener.start(queue: queue)
     }
 
-    var boundPort: UInt16? { listener?.port?.rawValue }
+    func start(token: String, onState: @escaping (State) -> Void) {
+        stop()
+        self.token = token
+        if closingListener {
+            pendingStart = { [weak self] in self?.open(onState: onState) }
+        } else {
+            open(onState: onState)
+        }
+    }
+
+    private func open(onState: @escaping (State) -> Void) {
+        do {
+            let (fd, port) = try Self.openSocket(port: requestedPort)
+            let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+            source.setEventHandler { [weak self] in
+                MainActor.assumeIsolated { self?.acceptClients(on: fd) }
+            }
+            source.setCancelHandler { [weak self] in
+                Darwin.close(fd)
+                MainActor.assumeIsolated { self?.listenerClosed() }
+            }
+            listener = source
+            boundPort = port
+            self.onState = onState
+            source.activate()
+            if advertise { publish(port: port) }
+            onState(.ready)
+        } catch {
+            token = nil
+            onState(.failed(error))
+        }
+    }
+
+    private func listenerClosed() {
+        closingListener = false
+        let start = pendingStart
+        pendingStart = nil
+        start?()
+    }
 
     func replaceToken(_ token: String) {
         self.token = token
@@ -58,50 +86,228 @@ final class IPhoneLimitsServer {
     }
 
     func stop() {
-        generation = UUID()
-        listener?.cancel()
-        listener = nil
+        pendingStart = nil
+        service?.delegate = nil
+        service?.stop()
+        service = nil
+        if let listener {
+            closingListener = true
+            listener.cancel()
+            self.listener = nil
+        }
+        boundPort = nil
         token = nil
+        onState = nil
         closeClients()
     }
 
+    private func publish(port: UInt16) {
+        let service = NetService(domain: "local.", type: Self.serviceType, name: "", port: Int32(port))
+        service.delegate = self
+        service.setTXTRecord(NetService.data(fromTXTRecord: ["v": Data("1".utf8)]))
+        self.service = service
+        service.publish()
+    }
+
+    func netService(_ sender: NetService, didNotPublish errorDict: [String: NSNumber]) {
+        guard sender === service else { return }
+        AppLog.error(.localAPI, "iPhone sharing: Bonjour publication failed (\(errorDict))")
+        onState?(.discoveryFailed)
+    }
+
     private func closeClients() {
-        clients.values.forEach { $0.cancel() }
-        clients.removeAll()
+        for fd in Array(clients.keys) { closeClient(fd) }
     }
 
-    private func accept(_ connection: NWConnection) {
-        guard clients.count < Self.maxConnections else { connection.cancel(); return }
-        let id = UUID()
-        clients[id] = connection
-        connection.start(queue: queue)
-        receive(connection, id: id, buffer: Data())
-        Task { @MainActor [weak self] in
-            try await Task.sleep(for: .seconds(5))
-            self?.clients.removeValue(forKey: id)?.cancel()
-        }
-    }
-
-    private func receive(_ connection: NWConnection, id: UUID, buffer: Data) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: Self.headLimit - buffer.count) {
-            [weak self] data, _, complete, error in
-            Task { @MainActor in
-                guard let self, self.clients[id] != nil, let token = self.token else { return }
-                var buffer = buffer
-                if let data { buffer.append(data) }
-                if let end = buffer.range(of: Data("\r\n\r\n".utf8)) {
-                    let head = String(decoding: buffer[..<end.lowerBound], as: UTF8.self)
-                    let response = Self.respond(head: head, token: token, state: self.state)
-                    connection.send(content: Self.httpBytes(response), completion: .contentProcessed { [weak self] _ in
-                        Task { @MainActor in self?.clients.removeValue(forKey: id)?.cancel() }
-                    })
-                } else if complete || error != nil || buffer.count == Self.headLimit {
-                    self.clients.removeValue(forKey: id)?.cancel()
-                } else {
-                    self.receive(connection, id: id, buffer: buffer)
+    private func acceptClients(on listener: Int32) {
+        for _ in 0..<Self.maxConnections {
+            let fd = Darwin.accept(listener, nil, nil)
+            if fd < 0 {
+                switch errno {
+                case EINTR, ECONNABORTED, EPROTO: continue
+                case EAGAIN: return
+                default:
+                    let error = Self.socketError("accept")
+                    let callback = onState
+                    stop()
+                    callback?(.failed(error))
+                    return
                 }
             }
+            guard clients.count < Self.maxConnections else {
+                Darwin.close(fd)
+                continue
+            }
+            do {
+                try Self.configureNonblocking(fd)
+                try Self.setOption(fd, SOL_SOCKET, SO_NOSIGPIPE, 1)
+                watchClient(fd)
+            } catch {
+                Darwin.close(fd)
+                AppLog.error(.localAPI, "iPhone sharing: \(error.localizedDescription)")
+            }
         }
+    }
+
+    private func watchClient(_ fd: Int32) {
+        let client = Client(
+            read: DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue),
+            timer: DispatchSource.makeTimerSource(queue: queue)
+        )
+        clients[fd] = client
+        client.track(client.read)
+        client.read.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.receive(from: fd) }
+        }
+        client.timer.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.closeClient(fd) }
+        }
+        client.resetTimeout()
+        client.read.activate()
+        client.timer.activate()
+    }
+
+    private func receive(from fd: Int32) {
+        guard let client = clients[fd], let token else { return }
+        var chunk = Data(count: Self.headLimit - client.head.count)
+        let count = chunk.withUnsafeMutableBytes { Darwin.recv(fd, $0.baseAddress, $0.count, 0) }
+        if count <= 0 {
+            if count == 0 || (errno != EAGAIN && errno != EINTR) { closeClient(fd) }
+            return
+        }
+        client.resetTimeout()
+        client.head.append(chunk.prefix(count))
+        if let end = client.head.range(of: Self.headTerminator) {
+            let head = String(decoding: client.head[..<end.lowerBound], as: UTF8.self)
+            client.response = Self.httpBytes(Self.respond(head: head, token: token, state: state))
+            let write = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: queue)
+            client.write = write
+            client.track(write)
+            write.setEventHandler { [weak self] in
+                MainActor.assumeIsolated { self?.send(to: fd) }
+            }
+            client.read.cancel()
+            write.activate()
+        } else if client.head.count == Self.headLimit {
+            closeClient(fd)
+        }
+    }
+
+    private func send(to fd: Int32) {
+        guard let client = clients[fd] else { return }
+        let count = client.response.withUnsafeBytes {
+            Darwin.send(fd, $0.baseAddress?.advanced(by: client.sent), min($0.count - client.sent, 64 * 1024), 0)
+        }
+        if count <= 0 {
+            if count == 0 || (errno != EAGAIN && errno != EINTR) { closeClient(fd) }
+            return
+        }
+        client.sent += count
+        if client.sent == client.response.count {
+            closeClient(fd)
+        } else {
+            client.resetTimeout()
+        }
+    }
+
+    private func closeClient(_ fd: Int32) {
+        guard let client = clients.removeValue(forKey: fd) else { return }
+        client.timer.cancel()
+        client.read.cancel()
+        client.write?.cancel()
+        // Both socket sources must release the descriptor before it closes.
+        client.sources.notify(queue: queue) { Darwin.close(fd) }
+    }
+
+    private final class Client {
+        let read: DispatchSourceRead
+        let timer: DispatchSourceTimer
+        let sources = DispatchGroup()
+        var write: DispatchSourceWrite?
+        var head = Data()
+        var response = Data()
+        var sent = 0
+
+        init(read: DispatchSourceRead, timer: DispatchSourceTimer) {
+            self.read = read
+            self.timer = timer
+        }
+
+        func track(_ source: any DispatchSourceProtocol) {
+            let sources = sources
+            sources.enter()
+            source.setCancelHandler { sources.leave() }
+        }
+
+        @MainActor
+        func resetTimeout() {
+            timer.schedule(deadline: .now() + IPhoneLimitsServer.idleTimeout)
+        }
+    }
+
+    private static func openSocket(port: UInt16) throws -> (Int32, UInt16) {
+        let ipv6 = Darwin.socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP)
+        let fd = ipv6 >= 0 ? ipv6 : Darwin.socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+        guard fd >= 0 else { throw socketError("socket") }
+        do {
+            try configureNonblocking(fd)
+            try setOption(fd, SOL_SOCKET, SO_REUSEADDR, 1)
+            let boundPort: UInt16
+            if ipv6 >= 0 {
+                try setOption(fd, IPPROTO_IPV6, IPV6_V6ONLY, 0)
+                var address = sockaddr_in6()
+                address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+                address.sin6_family = sa_family_t(AF_INET6)
+                address.sin6_addr = in6addr_any
+                address.sin6_port = port.bigEndian
+                try bind(fd, to: &address)
+                boundPort = UInt16(bigEndian: address.sin6_port)
+            } else {
+                var address = sockaddr_in()
+                address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+                address.sin_family = sa_family_t(AF_INET)
+                address.sin_addr = in_addr(s_addr: INADDR_ANY)
+                address.sin_port = port.bigEndian
+                try bind(fd, to: &address)
+                boundPort = UInt16(bigEndian: address.sin_port)
+            }
+            guard Darwin.listen(fd, Int32(maxConnections)) == 0 else { throw socketError("listen") }
+            return (fd, boundPort)
+        } catch {
+            Darwin.close(fd)
+            throw error
+        }
+    }
+
+    private static func bind<Address>(_ fd: Int32, to address: inout Address) throws {
+        var size = socklen_t(MemoryLayout<Address>.size)
+        try withUnsafeMutablePointer(to: &address) { address in
+            try address.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                guard Darwin.bind(fd, $0, size) == 0 else { throw socketError("bind") }
+                guard getsockname(fd, $0, &size) == 0 else { throw socketError("getsockname") }
+            }
+        }
+    }
+
+    private static func configureNonblocking(_ fd: Int32) throws {
+        let flags = fcntl(fd, F_GETFL)
+        guard flags >= 0,
+              fcntl(fd, F_SETFL, flags | O_NONBLOCK) >= 0,
+              fcntl(fd, F_SETFD, FD_CLOEXEC) >= 0 else { throw socketError("fcntl") }
+    }
+
+    private static func setOption(_ fd: Int32, _ level: Int32, _ option: Int32, _ value: Int32) throws {
+        var value = value
+        guard setsockopt(fd, level, option, &value, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+            throw socketError("setsockopt")
+        }
+    }
+
+    private static func socketError(_ operation: String) -> NSError {
+        let code = errno
+        return NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [
+            NSLocalizedDescriptionKey: "\(operation): \(String(cString: strerror(code)))"
+        ])
     }
 
     static func respond(head: String, token: String, state: () -> LocalUsageAPI.State) -> LocalUsageAPI.Response {
