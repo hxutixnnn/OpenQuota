@@ -48,6 +48,11 @@ Set `OPENQUOTA_IOS_DEVICE` or `OPENQUOTA_IOS_TEAM` to override the default devic
 App Groups work with a Personal Team: Xcode registers `group.com.hxutixnnn.openquota` and both embedded
 provisioning profiles carry the `com.apple.security.application-groups` entitlement, so no fallback is needed.
 In the simulator, builds must be ad-hoc signed (not `CODE_SIGNING_ALLOWED=NO`) or the group is not applied.
+After every build the install script checks that the code in `SharedStore` and the entitlements use the same
+group. A Debug build keeps its Swift code in `*.debug.dylib`, and a stale incremental copy can pair an old
+group id in code with a new one in the entitlements; iOS then writes that suite into the app's private
+container, the widget stays on "Open OpenQuota to pair", and the app looks healthy. The script fails instead;
+delete `.build/ios` and rerun if it does.
 
 ## Test without a Mac server
 
