@@ -307,6 +307,46 @@ final class LocalLimitsAPITests: XCTestCase {
     }
 
     @MainActor
+    func testMistralAllowanceMetersExportPercentResources() throws {
+        let budget: [String: Any] = [
+            "api_budget": [
+                "usage_percentage": 2.4, "initial_budget": 25.5,
+                "reset_at": "2026-08-01T00:00:00.000Z", "payg_enabled": false
+            ],
+            "vibe_budget": [
+                "usage_percentage": 40, "initial_budget": 255,
+                "reset_at": "2026-08-01T00:00:00.000Z", "payg_enabled": true
+            ]
+        ]
+        let snapshot = ProviderSnapshot(
+            providerID: "mistral",
+            displayName: "Mistral",
+            plan: "Individual",
+            lines: MistralUsageMapper.budgetLines(from: budget),
+            refreshedAt: fetchedAt
+        )
+        let state = makeState(snapshot: snapshot, descriptors: MistralProvider().widgetDescriptors)
+        let root = try json(LocalUsageAPI.respond(method: "GET", path: "/v1/limits", state: state).body)
+        let providerJSON = try XCTUnwrap((root["providers"] as? [String: Any])?["mistral"] as? [String: Any])
+        let resources = try XCTUnwrap(providerJSON["resources"] as? [String: Any])
+
+        XCTAssertEqual(Set(resources.keys), ["apiAllowance", "vibeStudioAllowance"])
+        let api = try XCTUnwrap(resources["apiAllowance"] as? [String: Any])
+        XCTAssertEqual(api["kind"] as? String, "consumption")
+        XCTAssertEqual(api["unit"] as? String, "percent")
+        XCTAssertEqual(api["used"] as? Double, 2.4)
+        XCTAssertEqual(api["limit"] as? Double, 100)
+        XCTAssertEqual(try XCTUnwrap(api["utilization"] as? Double), 0.024, accuracy: 0.000_001)
+        XCTAssertEqual(api["resetsAt"] as? String, "2026-08-01T00:00:00.000Z")
+        XCTAssertEqual(api["windowSeconds"] as? Double, 2_678_400)
+
+        let vibe = try XCTUnwrap(resources["vibeStudioAllowance"] as? [String: Any])
+        XCTAssertEqual(vibe["used"] as? Double, 40)
+        XCTAssertEqual(vibe["remaining"] as? Double, 60)
+        XCTAssertNil(resources["payg"])
+    }
+
+    @MainActor
     func testEveryProviderDeclaresTheApprovedPublicResourceKeys() {
         let defaults = UserDefaults(suiteName: "LocalLimitsAPITests.\(UUID().uuidString)")!
         let registry = WidgetRegistry.from(ProviderCatalog.make(defaults: defaults))
@@ -326,9 +366,7 @@ final class LocalLimitsAPITests: XCTestCase {
             "opencode": ["session", "weekly", "monthly"],
             "openrouter": ["credits", "balance", "keyLimit"],
             "qoder": ["planCredits"],
-            // Mistral's two monthly allowance meters are percent-only and declare no public scalar
-            // resource yet, so the local API lists the provider with an empty resource set.
-            "mistral": [],
+            "mistral": ["apiAllowance", "vibeStudioAllowance"],
             "zai": ["session", "weekly", "webSearches"]
         ]
 

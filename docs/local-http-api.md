@@ -101,7 +101,9 @@ For bounded progress resources, `unit` follows the provider's live metric format
 `credits` count on org-managed seats that only report personal `credits_used`. OpenCode `session`,
 `weekly`, and `monthly` are `percent`. An untouched OpenCode `session` omits `resetsAt`; the field appears
 with the anchored reset instant after the first model call starts the rolling window, even while `used`
-is still 0 because OpenCode reports whole percentages.
+is still 0 because OpenCode reports whole percentages. Mistral `apiAllowance` and `vibeStudioAllowance`
+are `percent` meters over its monthly EUR allowances, with `windowSeconds` the exact calendar month
+ending at `resetsAt`.
 
 ### Public resources
 
@@ -114,6 +116,7 @@ is still 0 because OpenCode reports whole percentages.
 | Copilot | `premiumCredits`, `extraUsage`, `orgCredits`, `orgSpend`, `chat`, `completions` |
 | Devin | `daily`, `weekly`, `extraUsageBalance` |
 | Grok | `weekly` |
+| Mistral | `apiAllowance`, `vibeStudioAllowance` |
 | Ollama | `session`, `weekly`, `monthly` |
 | OpenCode | `session`, `weekly`, `monthly` |
 | OpenRouter | `credits`, `balance`, `keyLimit` |
