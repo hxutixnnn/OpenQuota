@@ -3,6 +3,15 @@
     <channel>
         <title>OpenQuota</title>
         <item>
+            <title>0.7.25</title>
+            <pubDate>Thu, 03 Dec 2026 21:24:52 +0700</pubDate>
+            <sparkle:version>0.7.25</sparkle:version>
+            <sparkle:shortVersionString>0.7.25</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/hxutixnnn/OpenQuota/releases/download/v0.7.25/OpenQuota-0.7.25.zip" length="11291512" type="application/octet-stream" sparkle:edSignature="US1OXASxLQqra34rjXhOhHluF5Y/Aly5ESDVjW3COnfGfHfawl4gD+a0bzyJvniOIo8DR28OtkVOkWS0rHORAg=="/>
+        </item>
+        <item>
             <title>0.7.24</title>
             <pubDate>Wed, 02 Dec 2026 16:41:40 +0700</pubDate>
             <sparkle:version>0.7.24</sparkle:version>
