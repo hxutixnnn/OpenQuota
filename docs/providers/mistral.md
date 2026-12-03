@@ -12,7 +12,9 @@ CLI that stashes a login, so there is nothing local to read on its own.
 | Pay-as-you-go | Whether either allowance can continue past its cap with pay-as-you-go billing |
 
 Both allowances are always visible and both start pinned to the menu bar; Pay-as-you-go sits behind
-the provider's caret. Move any of them in **Customize**.
+the provider's caret. Move any of them in **Customize**. The two meters are also published by
+`/v1/limits` as `apiAllowance` and `vibeStudioAllowance` (see `docs/local-http-api.md`), which is what
+the iPhone viewer and its widget show; the Pay-as-you-go badge is text-only and stays off that contract.
 
 Both allowances reset on the first day of each calendar month; the meters show the reset date. Mistral
 bills in EUR and reports each allowance as a percentage of its monthly cap, so the meters show that

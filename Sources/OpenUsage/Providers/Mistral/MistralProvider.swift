@@ -28,8 +28,10 @@ final class MistralProvider: ProviderRuntime {
 
     var widgetDescriptors: [WidgetDescriptor] {
         [
-            .percent(id: "mistral.api", provider: provider, title: "API Allowance"),
-            .percent(id: "mistral.vibe", provider: provider, title: "Vibe & Studio Allowance"),
+            .percent(id: "mistral.api", provider: provider, title: "API Allowance")
+                .exportingLimit("apiAllowance", unit: "percent"),
+            .percent(id: "mistral.vibe", provider: provider, title: "Vibe & Studio Allowance")
+                .exportingLimit("vibeStudioAllowance", unit: "percent"),
             .badge(id: "mistral.payg", provider: provider, title: "Pay-as-you-go")
         ]
     }
