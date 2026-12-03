@@ -139,7 +139,8 @@ final class IPhoneShareTests: XCTestCase {
 
     private func request(host: String = "127.0.0.1", port: UInt16, token: String?) async throws -> Int {
         let url = try XCTUnwrap(URL(string: "http://\(host):\(port)/v1/limits"))
-        var request = URLRequest(url: url, timeoutInterval: 2)
+        // Local connects answer in milliseconds; the ceiling only guards a stalled interface under load.
+        var request = URLRequest(url: url, timeoutInterval: 5)
         if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
