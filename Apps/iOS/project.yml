@@ -42,6 +42,7 @@ targets:
         NSBonjourServices: [_openquota._tcp]
         NSCameraUsageDescription: OpenQuota scans the pairing QR code shown on your Mac.
         NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
           NSExceptionDomains:
             ts.net:
@@ -72,6 +73,7 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
         NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
           NSExceptionDomains:
             ts.net:
