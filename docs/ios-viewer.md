@@ -1,0 +1,59 @@
+# iPhone viewer
+
+A read-only iOS app and WidgetKit extension in `Apps/iOS`. They show the same numbers as the Mac app by
+reading the Mac's LAN endpoint (`GET /v1/limits`, Bearer token, port 6737; see the LAN contract). They
+import `OpenQuotaCore` only for `LimitsSnapshot.decode(from:)`; no provider code or credentials run on the phone.
+
+## Pair
+
+1. On the Mac, turn on iPhone sharing and show the pairing QR code.
+2. In the app, tap **Scan QR** (the scanner has a Close button). You can also paste the `openquota://pair?host=&port=&token=` link (a link opened from outside is validated before it replaces the current pairing), pick the
+   Mac from the Bonjour list (you still type the token), or enter host, port and token by hand.
+3. The app checks the pairing with a live request before saving it.
+
+The pairing and the last good snapshot live in `UserDefaults(suiteName: "group.com.nnnghia98.openquota")`,
+so the app and widgets read the same data. The widget fetches live when WidgetKit asks for a timeline
+(every ~15 minutes) and falls back to the cached snapshot, marked with a `wifi.slash` icon, when the Mac is
+unreachable. The token is stored in plain App Group defaults and sent over plain HTTP on the local network.
+
+## Away from home (Tailscale)
+
+Add an optional Tailscale host so the app and widgets keep working off your Wi-Fi: the pairing link takes `&remote=<host>` (an IP like `100.x.y.z`, a `*.ts.net` name, `host:port`, or an `http(s)://` address), the manual form has a Remote / Tailscale Host field, and the app's menu has Remote Host to add, change or clear it later. The phone tries your Mac on the local network first (3 seconds), then the remote host. A rejected token is never retried elsewhere.
+
+## Widgets
+
+- Small: ring with the tightest quota of one provider. A fully used quota turns red with a flame and shows the reset time.
+- Medium: the three tightest quota bars for one provider, plus "+N more".
+- Lock screen: circular gauge with a provider monogram, and rectangular (two linear gauges).
+- Long-press the widget → Edit Widget to choose the provider; the default is the first provider.
+
+## Install on your iPhone
+
+```sh
+./script/ios_install.sh
+```
+
+Needs Xcode, XcodeGen (`brew install xcodegen`), a trusted, connected iPhone and the free Personal Team
+`4NJ55F27KR` signed in to Xcode. The script generates `OpenQuotaiOS.xcodeproj`, builds and signs with
+`-allowProvisioningUpdates`, and installs with `devicectl`. Other flags:
+
+- `--build-only` builds and signs without installing (no phone needed).
+- `--simulator [name]` ad-hoc signs, installs and launches in a simulator.
+
+Set `OPENQUOTA_IOS_DEVICE` or `OPENQUOTA_IOS_TEAM` to override the default device and team. Free Personal Team profiles expire after
+7 days; rerun the script to re-sign. Apple also limits a free team to a few new App IDs per week.
+
+## App Groups on a free team
+
+App Groups work with a Personal Team: Xcode registers `group.com.nnnghia98.openquota` and both embedded
+provisioning profiles carry the `com.apple.security.application-groups` entitlement, so no fallback is needed.
+In the simulator, builds must be ad-hoc signed (not `CODE_SIGNING_ALLOWED=NO`) or the group is not applied.
+
+## Test without a Mac server
+
+```sh
+python3 script/ios_stub_server.py --file stub-limits.json   # token: test-token, port 6737
+```
+
+Without `--file` it proxies the Mac app's loopback `127.0.0.1:6736/v1/limits`. The UI tests in
+`Apps/iOS/UITests` take the dashboard and widget screenshots from the simulator once the group holds that pairing.

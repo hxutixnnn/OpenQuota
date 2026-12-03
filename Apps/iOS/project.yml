@@ -1,0 +1,103 @@
+name: OpenQuotaiOS
+options:
+  bundleIdPrefix: com.nnnghia98.openquota
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: 4NJ55F27KR
+    CODE_SIGN_STYLE: Automatic
+packages:
+  OpenQuota:
+    path: ../..
+targets:
+  OpenQuotaiOS:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - path: ../../assets/AppIcon.icon
+        buildPhase: resources
+    dependencies:
+      - package: OpenQuota
+        product: OpenQuotaCore
+      - target: OpenQuotaWidget
+    entitlements:
+      path: App/OpenQuotaiOS.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.nnnghia98.openquota]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: OpenQuota
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CFBundleURLTypes:
+          - CFBundleURLName: com.nnnghia98.openquota.ios
+            CFBundleURLSchemes: [openquota]
+        NSLocalNetworkUsageDescription: OpenQuota reads your quotas from OpenQuota running on your Mac.
+        NSBonjourServices: [_openquota._tcp]
+        NSCameraUsageDescription: OpenQuota scans the pairing QR code shown on your Mac.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            ts.net:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nnnghia98.openquota.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+  OpenQuotaWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    dependencies:
+      - package: OpenQuota
+        product: OpenQuotaCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    entitlements:
+      path: Widget/OpenQuotaWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.nnnghia98.openquota]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: OpenQuota
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            ts.net:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nnnghia98.openquota.ios.widget
+        TARGETED_DEVICE_FAMILY: "1"
+  OpenQuotaUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: OpenQuotaiOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nnnghia98.openquota.ios.uitests
+        TEST_TARGET_NAME: OpenQuotaiOS
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  OpenQuotaiOS:
+    build:
+      targets:
+        OpenQuotaiOS: all
+    test:
+      targets: [OpenQuotaUITests]
