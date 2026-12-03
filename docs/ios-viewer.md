@@ -11,7 +11,7 @@ import `OpenQuotaCore` only for `LimitsSnapshot.decode(from:)`; no provider code
    Mac from the Bonjour list (you still type the token), or enter host, port and token by hand.
 3. The app checks the pairing with a live request before saving it.
 
-The pairing and the last good snapshot live in `UserDefaults(suiteName: "group.com.nnnghia98.openquota")`,
+The pairing and the last good snapshot live in `UserDefaults(suiteName: "group.com.hxutixnnn.openquota")`,
 so the app and widgets read the same data. The widget fetches live when WidgetKit asks for a timeline
 (every ~15 minutes) and falls back to the cached snapshot, marked with a `wifi.slash` icon, when the Mac is
 unreachable. The token is stored in plain App Group defaults and sent over plain HTTP on the local network.
@@ -34,7 +34,7 @@ Add an optional Tailscale host so the app and widgets keep working off your Wi-F
 ```
 
 Needs Xcode, XcodeGen (`brew install xcodegen`), a trusted, connected iPhone and the free Personal Team
-`4NJ55F27KR` signed in to Xcode. The script generates `OpenQuotaiOS.xcodeproj`, builds and signs with
+`42ULQ3VDTK` signed in to Xcode. The script generates `OpenQuotaiOS.xcodeproj`, builds and signs with
 `-allowProvisioningUpdates`, and installs with `devicectl`. Other flags:
 
 - `--build-only` builds and signs without installing (no phone needed).
@@ -45,7 +45,7 @@ Set `OPENQUOTA_IOS_DEVICE` or `OPENQUOTA_IOS_TEAM` to override the default devic
 
 ## App Groups on a free team
 
-App Groups work with a Personal Team: Xcode registers `group.com.nnnghia98.openquota` and both embedded
+App Groups work with a Personal Team: Xcode registers `group.com.hxutixnnn.openquota` and both embedded
 provisioning profiles carry the `com.apple.security.application-groups` entitlement, so no fallback is needed.
 In the simulator, builds must be ad-hoc signed (not `CODE_SIGNING_ALLOWED=NO`) or the group is not applied.
 

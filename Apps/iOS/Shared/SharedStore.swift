@@ -2,7 +2,7 @@ import Foundation
 
 /// Pairing and the last good snapshot, shared between the app and the widget through an App Group.
 enum SharedStore {
-    static let groupID = "group.com.nnnghia98.openquota"
+    static let groupID = "group.com.hxutixnnn.openquota"
     private static let pairingKey = "pairing"
     private static let snapshotKey = "snapshot"
     private static let fetchedAtKey = "fetchedAt"

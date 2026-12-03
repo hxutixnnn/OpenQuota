@@ -6,9 +6,9 @@
 # Free-team installs expire after 7 days; re-run this script to renew.
 set -euo pipefail
 
-TEAM="${OPENQUOTA_IOS_TEAM:-4NJ55F27KR}"
-DEVICE="${OPENQUOTA_IOS_DEVICE:-00008140-001129A60E42801C}"
-BUNDLE_ID="com.nnnghia98.openquota.ios"
+TEAM="${OPENQUOTA_IOS_TEAM:-42ULQ3VDTK}"
+DEVICE="${OPENQUOTA_IOS_DEVICE:-00008120-001E18561140201E}"
+BUNDLE_ID="com.hxutixnnn.openquota.ios"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IOS_DIR="$ROOT/Apps/iOS"
 DERIVED="$ROOT/.build/ios"
