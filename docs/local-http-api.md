@@ -181,7 +181,8 @@ The in-app model breakdown shown when hovering spend rows is not included in thi
 { "error": "provider_not_found" }
 ```
 
-Codes: `provider_not_found`, `not_found`, `method_not_allowed`, `server_busy`.
+Codes: `provider_not_found`, `not_found`, `method_not_allowed`, `server_busy`, `encoding_failed`.
+The limits routes return **500** with `encoding_failed` if the snapshot cannot be serialized.
 
 ## CORS and privacy
 

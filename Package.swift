@@ -4,9 +4,11 @@ import PackageDescription
 let package = Package(
     name: "OpenQuota",
     platforms: [
-        .macOS(.v15)
+        .macOS(.v15),
+        .iOS(.v18)
     ],
     products: [
+        .library(name: "OpenQuotaCore", targets: ["OpenQuotaCore"]),
         .executable(name: "OpenQuota", targets: ["OpenUsageApp"]),
         .executable(name: "openquota-cli", targets: ["OpenUsageCLI"])
     ],
@@ -20,12 +22,14 @@ let package = Package(
         .package(url: "https://github.com/PostHog/posthog-ios.git", from: "3.62.0")
     ],
     targets: [
+        .target(name: "OpenQuotaCore"),
         .target(
             name: "OpenUsage",
             dependencies: [
-                .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts"),
-                .product(name: "Sparkle", package: "Sparkle"),
-                .product(name: "PostHog", package: "posthog-ios")
+                "OpenQuotaCore",
+                .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts", condition: .when(platforms: [.macOS])),
+                .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS])),
+                .product(name: "PostHog", package: "posthog-ios", condition: .when(platforms: [.macOS]))
             ],
             path: "Sources/OpenUsage",
             resources: [
@@ -56,7 +60,7 @@ let package = Package(
         ),
         .testTarget(
             name: "OpenUsageTests",
-            dependencies: ["OpenUsage"],
+            dependencies: ["OpenUsage", "OpenQuotaCore"],
             path: "Tests/OpenUsageTests",
             swiftSettings: [
                 .swiftLanguageMode(.v6)

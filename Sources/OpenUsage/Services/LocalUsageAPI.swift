@@ -48,10 +48,7 @@ enum LocalUsageAPI {
         switch (segments.count, segments.first, segments.dropFirst().first) {
         case (2, "v1", "limits"):
             guard method == "GET" else { return error(405, "method_not_allowed") }
-            return Response(
-                status: 200,
-                body: LocalLimitsAPI.encode(providerIDs: state.enabledOrderedIDs, state: state)
-            )
+            return limits(providerIDs: state.enabledOrderedIDs, state: state)
 
         case (3, "v1", "limits"):
             guard method == "GET" else { return error(405, "method_not_allowed") }
@@ -60,10 +57,7 @@ enum LocalUsageAPI {
             // matched card with no data yet simply has no entry. Only a token naming nothing is 404.
             let providerIDs = state.matchingCardIDs(for: segments[2])
             guard !providerIDs.isEmpty else { return error(404, "provider_not_found") }
-            return Response(
-                status: 200,
-                body: LocalLimitsAPI.encode(providerIDs: providerIDs, state: state)
-            )
+            return limits(providerIDs: providerIDs, state: state)
 
         case (2, "v1", "usage"):
             guard method == "GET" else { return error(405, "method_not_allowed") }
@@ -87,6 +81,15 @@ enum LocalUsageAPI {
     }
 
     static let busy = error(503, "server_busy")
+
+    private static func limits(providerIDs: [String], state: State) -> Response {
+        do {
+            return Response(status: 200, body: try LocalLimitsAPI.encode(providerIDs: providerIDs, state: state))
+        } catch {
+            AppLog.error(.localAPI, "Failed to encode limits snapshot")
+            return Self.error(500, "encoding_failed")
+        }
+    }
 
     private static func error(_ status: Int, _ code: String) -> Response {
         Response(status: status, body: Data(#"{"error":"\#(code)"}"#.utf8))
