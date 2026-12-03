@@ -20,6 +20,22 @@ same iCloud account. Settings shows the five-minute write cadence and each Mac's
 time; it also reports unavailable iCloud, loading, write, and malformed-file states. See
 [iCloud Sync](icloud-sync.md) for what is included and which surfaces use the combined values.
 
+## iPhone
+
+**Share With iPhone** is off by default. Turn it on and allow local network access if macOS asks.
+On the same Wi-Fi, open **Show Pairing Details** on the Mac and scan the code in OpenQuota on
+your iPhone, use **Copy Link** to paste the full pairing link into the iPhone app, or use **Copy Token**
+for manual setup. **Reset Token** disconnects previously
+paired phones until they pair again. Turning sharing off stops the network service.
+
+If Tailscale is connected on the Mac, the QR code and copied link also include its Tailscale
+address. Pair again with that link if you previously paired over Wi-Fi only. Both devices need
+Tailscale access to use the fallback away from home.
+
+Use this only on a trusted network. The pairing token restricts access but does not encrypt the
+connection: someone who can observe the network may see your quota data and token. Don’t share
+the token, link, or QR code or forward the port to the internet.
+
 ## Appearance
 
 | Setting | Options | What it does |
