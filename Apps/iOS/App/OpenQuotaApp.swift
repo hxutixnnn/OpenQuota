@@ -34,6 +34,7 @@ final class ViewerModel {
     private(set) var loaded = LimitsClient.cached()
     private(set) var error: LimitsError?
     private(set) var isRefreshing = false
+    private(set) var layout = ProviderLayout.stored
 
     func pair(_ pairing: Pairing) {
         SharedStore.pairing = pairing
@@ -64,6 +65,12 @@ final class ViewerModel {
         } catch {
             self.error = .invalidResponse
         }
+    }
+
+    func updateLayout(_ change: (inout ProviderLayout) -> Void) {
+        change(&layout)
+        layout.save()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func setRemoteHost(_ remote: String) {

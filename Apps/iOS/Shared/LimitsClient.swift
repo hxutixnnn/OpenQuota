@@ -35,27 +35,68 @@ enum LimitsError: Error, Equatable {
     }
 }
 
+/// How a snapshot reached the phone.
+enum FetchRoute: String, Sendable {
+    case wifi, tailscale, cached
+
+    var label: String {
+        switch self {
+        case .wifi: "Wi-Fi"
+        case .tailscale: "Tailscale"
+        case .cached: "Offline"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .wifi: "wifi"
+        case .tailscale: "network"
+        case .cached: "wifi.slash"
+        }
+    }
+}
+
 /// A snapshot plus whether it came live from the Mac or from the on-device cache.
 struct LoadedSnapshot: Sendable {
     let snapshot: LimitsSnapshot
     let fetchedAt: Date
-    let isCached: Bool
+    let route: FetchRoute
+
+    var isCached: Bool { route == .cached }
+
+    /// "Wi-Fi · Live" while fresh, otherwise "Offline · 12m ago".
+    var statusText: String { isCached ? "\(route.label) · \(fetchedAt.shortAgo)" : "\(route.label) · Live" }
+
+    /// "Wi-Fi · 2m ago", for places that never show "Live".
+    var freshnessText: String { "\(route.label) · \(fetchedAt.shortAgo)" }
+}
+
+extension Date {
+    var shortAgo: String {
+        let minutes = Int(Date.now.timeIntervalSince(self) / 60)
+        switch minutes {
+        case ..<1: return "just now"
+        case 1..<60: return "\(minutes)m ago"
+        case 60..<(24 * 60): return "\(minutes / 60)h ago"
+        default: return "\(minutes / (24 * 60))d ago"
+        }
+    }
 }
 
 enum LimitsClient {
     static func fetch(_ pairing: Pairing) async throws -> LoadedSnapshot {
         guard let url = pairing.limitsURL else { throw LimitsError.invalidResponse }
         guard let remote = pairing.remoteLimitsURL else {
-            return try await fetch(url, token: pairing.token, timeout: 8)
+            return try await fetch(url, token: pairing.token, timeout: 8, route: .wifi)
         }
         do {
-            return try await fetch(url, token: pairing.token, timeout: 3)
+            return try await fetch(url, token: pairing.token, timeout: 3, route: .wifi)
         } catch LimitsError.unreachable {
-            return try await fetch(remote, token: pairing.token, timeout: 8)
+            return try await fetch(remote, token: pairing.token, timeout: 8, route: .tailscale)
         }
     }
 
-    private static func fetch(_ url: URL, token: String, timeout: TimeInterval) async throws -> LoadedSnapshot {
+    private static func fetch(_ url: URL, token: String, timeout: TimeInterval, route: FetchRoute) async throws -> LoadedSnapshot {
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let data: Data
@@ -70,14 +111,14 @@ enum LimitsClient {
         guard http.statusCode == 200, let snapshot = try? LimitsSnapshot.decode(from: data) else {
             throw LimitsError.invalidResponse
         }
-        SharedStore.cache(data)
-        return LoadedSnapshot(snapshot: snapshot, fetchedAt: .now, isCached: false)
+        SharedStore.cache(data, route: route)
+        return LoadedSnapshot(snapshot: snapshot, fetchedAt: .now, route: route)
     }
 
     static func cached() -> LoadedSnapshot? {
         guard let cache = SharedStore.cachedSnapshotData,
               let snapshot = try? LimitsSnapshot.decode(from: cache.data) else { return nil }
-        return LoadedSnapshot(snapshot: snapshot, fetchedAt: cache.fetchedAt, isCached: true)
+        return LoadedSnapshot(snapshot: snapshot, fetchedAt: cache.fetchedAt, route: .cached)
     }
 
     /// Live data when the Mac answers, otherwise the last cached snapshot together with the failure.

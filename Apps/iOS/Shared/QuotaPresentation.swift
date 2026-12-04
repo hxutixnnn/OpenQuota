@@ -15,9 +15,9 @@ enum QuotaSeverity {
 
     var color: Color {
         switch self {
-        case .normal: .blue
-        case .warning: .yellow
-        case .critical: .red
+        case .normal: Color(red: 0.26, green: 0.55, blue: 0.93)
+        case .warning: Color(red: 0.96, green: 0.62, blue: 0.13)
+        case .critical: Color(red: 0.93, green: 0.33, blue: 0.31)
         }
     }
 }
@@ -30,6 +30,9 @@ struct QuotaRow: Identifiable {
     let severity: QuotaSeverity
     let resetsAt: Date?
     let isBalance: Bool
+    let percentLeft: Int?
+
+    var isDepleted: Bool { percentLeft == 0 }
 
     init(key: String, resource: LimitsSnapshot.Resource) {
         id = key
@@ -38,8 +41,9 @@ struct QuotaRow: Identifiable {
         fractionUsed = resource.utilization.map { min(1, max(0, $0)) }
         severity = QuotaSeverity(utilization: resource.utilization)
         resetsAt = resource.resetsAt
-        if let utilization = resource.utilization {
-            headline = "\(Int(((1 - min(1, max(0, utilization))) * 100).rounded()))% left"
+        percentLeft = resource.utilization.map { Int(((1 - min(1, max(0, $0))) * 100).rounded()) }
+        if let left = percentLeft {
+            headline = "\(left)% left"
         } else if let value = resource.available ?? resource.used {
             headline = Self.format(value, unit: resource.unit)
         } else {
@@ -58,7 +62,7 @@ struct QuotaRow: Identifiable {
 
     static func format(_ value: Double, unit: String) -> String {
         switch unit {
-        case "usd": value.formatted(.currency(code: "USD"))
+        case "usd": value.formatted(.currency(code: "USD").locale(Locale(identifier: "en_US")))
         case "percent": "\(Int(value.rounded()))%"
         default: "\(value.formatted(.number.precision(.fractionLength(0...1)))) \(unit)"
         }
@@ -67,11 +71,29 @@ struct QuotaRow: Identifiable {
     var resetText: String? {
         guard let resetsAt else { return nil }
         let seconds = resetsAt.timeIntervalSinceNow
-        guard seconds > 0 else { return "Resetting" }
+        return seconds > 0 ? "Resets in \(Self.duration(seconds))" : "Resetting"
+    }
+
+    /// Countdown without the "Resets in" prefix, for tight spots.
+    var shortReset: String? {
+        guard let resetsAt else { return nil }
+        let seconds = resetsAt.timeIntervalSinceNow
+        return seconds > 0 ? Self.duration(seconds) : "now"
+    }
+
+    /// Local wall-clock time of the reset, with the weekday when it is not today.
+    var resetClock: String? {
+        guard let resetsAt, resetsAt.timeIntervalSinceNow > 0 else { return nil }
+        return Calendar.current.isDateInToday(resetsAt)
+            ? resetsAt.formatted(date: .omitted, time: .shortened)
+            : resetsAt.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+    }
+
+    private static func duration(_ seconds: TimeInterval) -> String {
         let minutes = Int(seconds / 60)
-        if minutes < 60 { return "Resets in \(max(1, minutes))m" }
-        if minutes < 24 * 60 { return "Resets in \(minutes / 60)h \(minutes % 60)m" }
-        return "Resets in \(minutes / (24 * 60))d \(minutes % (24 * 60) / 60)h"
+        if minutes < 60 { return "\(max(1, minutes))m" }
+        if minutes < 24 * 60 { return "\(minutes / 60)h \(minutes % 60)m" }
+        return "\(minutes / (24 * 60))d \(minutes % (24 * 60) / 60)h"
     }
 }
 
@@ -86,6 +108,8 @@ struct ProviderRows: Identifiable {
     var primary: QuotaRow? {
         rows.filter { $0.fractionUsed != nil }.max { ($0.fractionUsed ?? 0) < ($1.fractionUsed ?? 0) } ?? rows.first
     }
+
+    var isDepleted: Bool { rows.contains { $0.isDepleted } }
 }
 
 extension LimitsSnapshot {
@@ -115,16 +139,23 @@ extension LimitsSnapshot {
 
 struct QuotaBar: View {
     let row: QuotaRow
+    var height: CGFloat = 6
+    var animated = false
+    @State private var filled = false
+
+    private var remaining: Double { 1 - (row.fractionUsed ?? 1) }
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(.fill.tertiary)
+                Capsule().fill(row.isDepleted ? AnyShapeStyle(row.severity.color.opacity(0.22)) : AnyShapeStyle(.fill.tertiary))
                 Capsule().fill(row.fractionUsed == nil ? Color.gray : row.severity.color)
-                    .frame(width: proxy.size.width * (1 - (row.fractionUsed ?? 1)))
+                    .frame(width: proxy.size.width * (animated && !filled ? 0 : remaining))
             }
         }
-        .frame(height: 6)
+        .frame(height: height)
+        .animation(.smooth(duration: 0.6), value: row.fractionUsed)
+        .onAppear { if animated { withAnimation(.smooth(duration: 0.6)) { filled = true } } }
     }
 }
 
@@ -134,11 +165,12 @@ struct QuotaRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(row.fractionUsed ?? 0 >= 1 ? row.severity.color.opacity(0.35) : Color.gray.opacity(0.2), lineWidth: lineWidth)
+            Circle().stroke(row.isDepleted ? row.severity.color.opacity(0.3) : Color.gray.opacity(0.2), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: 1 - (row.fractionUsed ?? 1))
                 .stroke(row.severity.color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
+        .padding(lineWidth / 2)
     }
 }
