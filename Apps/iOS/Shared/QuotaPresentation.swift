@@ -171,5 +171,6 @@ struct QuotaRing: View {
                 .stroke(row.severity.color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
+        .padding(lineWidth / 2)
     }
 }

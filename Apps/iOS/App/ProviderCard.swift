@@ -31,8 +31,8 @@ struct ProviderCard: View {
     private var header: some View {
         HStack(spacing: 10) {
             ProviderIcon(id: provider.id, size: 22)
-            Text(provider.name).font(.headline)
-            if let plan = provider.plan { Text(plan).font(.subheadline).foregroundStyle(.secondary) }
+            Text(provider.name).font(.headline).lineLimit(1)
+            if let plan = provider.plan { Text(plan).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
             Spacer(minLength: 4)
             if provider.stale { Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange) }
             if isCollapsed, let primary = provider.primary { collapsedSummary(primary) }
@@ -51,7 +51,7 @@ struct ProviderCard: View {
     private func collapsedSummary(_ primary: QuotaRow) -> some View {
         HStack(spacing: 3) {
             if primary.isDepleted { Image(systemName: "flame.fill").font(.caption2) }
-            Text(primary.percentLeft.map { "\($0)% left" } ?? primary.headline).font(.subheadline.monospacedDigit())
+            Text(primary.percentLeft.map { "\($0)% left" } ?? primary.headline).font(.subheadline.monospacedDigit()).lineLimit(1)
         }
         .foregroundStyle(primary.severity.color)
     }

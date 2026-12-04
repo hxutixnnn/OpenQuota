@@ -100,17 +100,20 @@ private struct StatusStrip: View {
 
     private var depleted: Int { providers.filter(\.isDepleted).count }
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack {
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout())
+        layout {
             Label(loaded.statusText, systemImage: loaded.route.symbol)
-                .font(.caption.weight(.medium))
+                .font(.caption.weight(.medium)).lineLimit(1)
                 .foregroundStyle(loaded.isCached ? Color.orange : Color.secondary)
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background((loaded.isCached ? Color.orange : Color.secondary).opacity(0.14), in: Capsule())
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             if !providers.isEmpty {
                 Text(depleted == 0 ? "\(providers.count) active" : "\(providers.count - depleted) active · \(depleted) depleted")
-                    .font(.caption).foregroundStyle(depleted == 0 ? Color.secondary : QuotaSeverity.critical.color)
+                    .font(.caption).lineLimit(2).foregroundStyle(depleted == 0 ? Color.secondary : QuotaSeverity.critical.color)
             }
         }
     }

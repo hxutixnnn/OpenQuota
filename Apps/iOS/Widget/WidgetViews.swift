@@ -47,7 +47,7 @@ struct QuotaWidgetView: View {
                 ProviderIcon(id: provider.id, size: 12).widgetAccentable()
                 Text(provider.name).font(.caption.weight(.semibold)).lineLimit(1)
             }
-            ForEach(provider.rows.prefix(2)) { row in
+            ForEach(provider.rows.filter { $0.fractionUsed != nil }.sorted { ($0.fractionUsed ?? 0) > ($1.fractionUsed ?? 0) }.prefix(2)) { row in
                 if let used = row.fractionUsed {
                     Gauge(value: 1 - used) {
                         Text(row.title).lineLimit(1)
@@ -74,7 +74,7 @@ struct QuotaWidgetView: View {
                 QuotaRing(row: primary, lineWidth: 8).widgetAccentable()
                 VStack(spacing: 0) {
                     Text(primary.percentLeft.map { "\($0)%" } ?? primary.headline)
-                        .font(.system(size: 17, weight: .bold, design: .monospaced)).minimumScaleFactor(0.6)
+                        .font(.system(size: 17, weight: .bold).monospacedDigit()).minimumScaleFactor(0.6)
                         .foregroundStyle(primary.isDepleted ? AnyShapeStyle(primary.severity.color) : AnyShapeStyle(.primary))
                     if primary.fractionUsed != nil {
                         Text(primary.isDepleted ? "empty" : "left").font(.system(size: 9)).foregroundStyle(.secondary)
@@ -150,7 +150,7 @@ struct QuotaWidgetView: View {
             }
             if let primary {
                 if primary.fractionUsed != nil { QuotaBar(row: primary, height: 5).widgetAccentable() }
-                Text(primary.shortReset.map { "Resets in \($0)" } ?? primary.title)
+                Text(primary.resetText ?? primary.title)
                     .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
             }
         }
@@ -168,7 +168,9 @@ struct WidgetRefreshButton: View {
     var body: some View {
         Button(intent: RefreshQuotaIntent()) {
             Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                .padding(6).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(-6)
     }
 }

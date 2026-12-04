@@ -15,7 +15,7 @@ struct CustomizeView: View {
                 Section {
                     ForEach(providers) { provider in
                         Toggle(isOn: visibility(provider.id)) {
-                            Label { Text(provider.name) } icon: { ProviderIcon(id: provider.id, size: 20) }
+                            Label { Text(provider.name) } icon: { ProviderIcon(id: provider.id, size: 20).foregroundStyle(.primary) }
                         }
                     }
                     .onMove(perform: move)
