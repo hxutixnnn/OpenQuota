@@ -16,16 +16,25 @@ so the app and widgets read the same data. The widget fetches live when WidgetKi
 (every ~15 minutes) and falls back to the cached snapshot, marked with a `wifi.slash` icon, when the Mac is
 unreachable. The token is stored in plain App Group defaults and sent over plain HTTP on the local network.
 
+## Dashboard and widgets
+
+- The header shows how the data arrived: `Wi-Fi · Live`, `Tailscale · Live`, or `Offline · 12m ago` for the saved copy, plus how many providers are active or depleted.
+- A quota at 0% left turns red with a flame, so it never looks blank.
+- Tap a provider's header to collapse it; the collapsed card still shows its tightest quota. The camera button turns a card into a picture (no tokens or account details) you can share or save.
+- **Customize Panel** (the menu at the top right) reorders providers and hides the ones you don't want. The widgets follow the same order and list.
+- The refresh button on a home-screen widget fetches fresh data.
+- Provider icons are generated from the Mac app's icons: run `script/ios_sync_icons.sh` after they change (the install script does it for you).
+
 ## Away from home (Tailscale)
 
 Add an optional Tailscale host so the app and widgets keep working off your Wi-Fi: the pairing link takes `&remote=<host>` (an IP like `100.x.y.z`, a `*.ts.net` name, `host:port`, or an `http(s)://` address), the manual form has a Remote / Tailscale Host field, and the app's menu has Remote Host to add, change or clear it later. The phone tries your Mac on the local network first (3 seconds), then the remote host. A rejected token is never retried elsewhere.
 
 ## Widgets
 
-- Small: ring with the tightest quota of one provider. A fully used quota turns red with a flame and shows the reset time.
-- Medium: the three tightest quota bars for one provider, plus "+N more".
+- Small: ring with the tightest quota of one provider (percent only, no icon inside the ring). A fully used quota turns red and reads "empty".
+- Medium: up to four providers in a grid (All Providers, the default), or the three tightest bars of one provider if you pick it in Edit Widget.
 - Lock screen: circular gauge with a provider monogram, and rectangular (two linear gauges).
-- Long-press the widget → Edit Widget to choose the provider; the default is the first provider.
+- Long-press the widget, then Edit Widget to choose the provider; leave it empty for all providers (small and lock-screen widgets then use the first one).
 
 ## Install on your iPhone
 

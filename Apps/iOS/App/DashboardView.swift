@@ -5,26 +5,41 @@ struct DashboardView: View {
     @State private var confirmUnpair = false
     @State private var editRemote = false
     @State private var remoteText = ""
+    @State private var showCustomize = false
+    @State private var refreshed = 0
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    if let error = model.error, model.loaded != nil {
+                    if let error = model.error, error != .unreachable, model.loaded != nil {
                         StatusBanner(error: error) { confirmUnpair = true }
                     }
                     if let loaded = model.loaded {
+                        let providers = model.layout.visible(loaded.snapshot.providerRows)
+                        StatusStrip(loaded: loaded, providers: providers)
                         if loaded.snapshot.providerRows.isEmpty {
                             ContentUnavailableView("No Providers Yet", systemImage: "tray",
                                 description: Text("Turn on a provider in OpenQuota on your Mac."))
+                        } else if providers.isEmpty {
+                            ContentUnavailableView("All Providers Hidden", systemImage: "eye.slash",
+                                description: Text("Turn some back on in Customize Panel."))
                         }
-                        ForEach(loaded.snapshot.providerRows) { ProviderCard(provider: $0) }
+                        ForEach(providers) { provider in
+                            ProviderCard(provider: provider, isCollapsed: model.layout.collapsed.contains(provider.id)) {
+                                model.updateLayout {
+                                    if !$0.collapsed.insert(provider.id).inserted { $0.collapsed.remove(provider.id) }
+                                }
+                            }
+                        }
                         ForEach(loaded.snapshot.errors, id: \.providerID) { failure in
                             Label("\(failure.providerID.capitalized): \(failure.message)", systemImage: "exclamationmark.triangle")
                                 .font(.footnote).foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        Text(updatedText(loaded)).font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
+                        if loaded.isCached, let route = SharedStore.lastLiveRoute {
+                            Text("Last live update came over \(route.label).").font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
+                        }
                     } else if let error = model.error {
                         ContentUnavailableView {
                             Label(error.title, systemImage: error.symbol)
@@ -42,10 +57,15 @@ struct DashboardView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("OpenQuota")
-            .refreshable { await model.refresh() }
+            .refreshable {
+                await model.refresh()
+                refreshed += 1
+            }
+            .sensoryFeedback(.success, trigger: refreshed)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        Button("Customize Panel", systemImage: "slider.horizontal.3") { showCustomize = true }
                         Button("Remote Host", systemImage: "network") {
                             remoteText = model.pairing?.remoteHost ?? ""
                             editRemote = true
@@ -65,16 +85,34 @@ struct DashboardView: View {
             } message: {
                 Text("Used when your Mac isn't reachable over Wi-Fi, for example through Tailscale.")
             }
+            .sheet(isPresented: $showCustomize) { CustomizeView(model: model) }
             .confirmationDialog("Forget This Mac?", isPresented: $confirmUnpair, titleVisibility: .visible) {
                 Button("Forget Mac", role: .destructive) { model.unpair() }
             }
         }
         .task { await model.refresh() }
     }
+}
 
-    private func updatedText(_ loaded: LoadedSnapshot) -> String {
-        let time = loaded.fetchedAt.formatted(.relative(presentation: .named))
-        return loaded.isCached ? "Offline. Last updated \(time)" : "Updated \(time)"
+private struct StatusStrip: View {
+    let loaded: LoadedSnapshot
+    let providers: [ProviderRows]
+
+    private var depleted: Int { providers.filter(\.isDepleted).count }
+
+    var body: some View {
+        HStack {
+            Label(loaded.statusText, systemImage: loaded.route.symbol)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(loaded.isCached ? Color.orange : Color.secondary)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background((loaded.isCached ? Color.orange : Color.secondary).opacity(0.14), in: Capsule())
+            Spacer()
+            if !providers.isEmpty {
+                Text(depleted == 0 ? "\(providers.count) active" : "\(providers.count - depleted) active · \(depleted) depleted")
+                    .font(.caption).foregroundStyle(depleted == 0 ? Color.secondary : QuotaSeverity.critical.color)
+            }
+        }
     }
 }
 
@@ -95,36 +133,5 @@ private struct StatusBanner: View {
         .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
-    }
-}
-
-private struct ProviderCard: View {
-    let provider: ProviderRows
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(provider.name).font(.headline)
-                if let plan = provider.plan { Text(plan).font(.subheadline).foregroundStyle(.secondary) }
-                Spacer()
-                if provider.stale { Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange) }
-            }
-            ForEach(provider.rows) { row in
-                VStack(alignment: .leading, spacing: 6) {
-                    let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
-                    layout {
-                        Text(row.title).font(.subheadline)
-                        if !dynamicTypeSize.isAccessibilitySize { Spacer() }
-                        Text(row.headline).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                    if row.fractionUsed != nil { QuotaBar(row: row) }
-                    if let reset = row.resetText { Text(reset).font(.caption).foregroundStyle(.secondary) }
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 }

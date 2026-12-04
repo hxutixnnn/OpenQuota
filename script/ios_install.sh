@@ -38,6 +38,7 @@ verify_app_group() {
   done < <(find "$app" -type f \( -name OpenQuotaiOS -o -name '*.debug.dylib' -o -name OpenQuotaWidget \))
 }
 
+"$ROOT/script/ios_sync_icons.sh"
 cd "$IOS_DIR"
 xcodegen generate --quiet
 

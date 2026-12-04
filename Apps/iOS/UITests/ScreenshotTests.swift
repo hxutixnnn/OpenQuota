@@ -2,7 +2,8 @@ import XCTest
 
 /// Simulator proof: captures the dashboard and adds the widgets to the home screen.
 /// Needs the stub server (script/ios_stub_server.py) on 127.0.0.1:6737 and a paired app group.
-/// Output folder comes from OPENQUOTA_SHOTS (default: /tmp/openquota-shots).
+/// Output folder comes from OPENQUOTA_SHOTS (default: /tmp/openquota-shots), and the file name prefix from
+/// OPENQUOTA_SHOT_PREFIX. Switch light or dark first with `xcrun simctl ui <udid> appearance`.
 final class ScreenshotTests: XCTestCase {
     let dir = ProcessInfo.processInfo.environment["OPENQUOTA_SHOTS"] ?? "/tmp/openquota-shots"
 
@@ -14,23 +15,58 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testDashboard() {
-        let app = XCUIApplication()
-        app.launch()
-        XCTAssertTrue(app.staticTexts["Antigravity"].waitForExistence(timeout: 15))
-        save(ProcessInfo.processInfo.environment["OPENQUOTA_SHOT_NAME"] ?? "ios-dashboard")
+        let app = launchPaired()
+        save(shot("dashboard"))
+        app.staticTexts["Codex"].tap()
+        sleep(1)
+        save(shot("dashboard-collapsed"))
+        app.staticTexts["Codex"].tap()
+    }
+
+    func testCustomizeAndShare() {
+        let app = launchPaired()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Customize Panel"].waitForExistence(timeout: 5))
+        app.buttons["Customize Panel"].tap()
+        XCTAssertTrue(app.navigationBars["Customize Panel"].waitForExistence(timeout: 5))
+        sleep(1)
+        save(shot("customize-panel"))
+        app.buttons["Done"].tap()
+        app.buttons["Share Card"].firstMatch.tap()
+        sleep(4)
+        save(shot("share-sheet"))
     }
 
     func testAddWidgets() throws {
-        let app = XCUIApplication()
-        app.launch()
-        XCTAssertTrue(app.staticTexts["Antigravity"].waitForExistence(timeout: 15))
+        _ = launchPaired()
         XCUIDevice.shared.press(.home)
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         sleep(1)
         try addWidget(home, swipes: 0)
-        save("ios-widget-small")
+        save(shot("widget-small"))
         try addWidget(home, swipes: 1)
-        save("ios-widget-medium")
+        save(shot("widget-medium"))
+    }
+
+    private func shot(_ name: String) -> String {
+        (ProcessInfo.processInfo.environment["OPENQUOTA_SHOT_PREFIX"] ?? "ios-") + name
+    }
+
+    /// Launches the app and pairs it with the stub server on 127.0.0.1:6737 when it is not paired yet.
+    private func launchPaired() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launch()
+        if app.navigationBars["Pair With Mac"].waitForExistence(timeout: 3) {
+            let host = app.textFields["Host (my-mac.local)"]
+            host.tap()
+            host.typeText("127.0.0.1")
+            let token = app.secureTextFields["Token"]
+            token.tap()
+            token.typeText("test-token")
+            app.buttons["Pair"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["Claude"].waitForExistence(timeout: 15))
+        return app
     }
 
     func testLockScreenWidget() throws {
