@@ -7,16 +7,23 @@ they install, so you always get a genuine, unmodified build.
 ## How it works
 
 - **Automatic checks.** The app quietly checks for a new version in the background (about once an hour).
-  When one is found, an **Update Available** banner appears at the top of the popover instead of a
+  By default the new version then downloads and installs itself (see below). Turn **Install
+  Automatically** off and an **Update Available** banner appears at the top of the popover instead of a
   window popping up behind your other apps. Click **Install Update** to open the update window (release
   notes, download, install) front and center. The banner's close button snoozes it; it comes back the
   next time the app finds the update.
+- **Background installs.** **Install Automatically** is on by default. When it is on, a found
+  update downloads silently and installs itself the next time OpenQuota quits, so there is no window,
+  banner, or relaunch prompt. The new version is running the next time you open the app. Updates that
+  need your attention first — major upgrades, informational releases, and critical updates — still ask.
+  With this switch off, updates wait for you via the banner and the update window instead.
 - **Manual check.** Open **Settings → Updates** and click **Check for Updates…** at any time.
   For both manual checks and banner installs, OpenQuota brings itself to the foreground before opening
   Sparkle so the update window doesn't get buried behind another app. Because OpenQuota normally lives
   only in the menu bar, it briefly shows a Dock icon for the update session, then hides again.
 - **Turn it off.** The **Check Automatically** switch in **Settings → Updates** stops the
-  background checks. You can still check manually.
+  background checks. You can still check manually. Turn off **Install Automatically** to keep the
+  automatic checks but choose when to install.
 
 ## Beta updates
 
@@ -45,3 +52,6 @@ Earlier builds carry no feed and cannot check, so move to 0.7.20 once by hand. O
 the real bundle id (`com.hxutixnnn.openquota`) carries a feed; the in-place developer build
 (`…openquota.dev`) stays feedless on purpose, so a local build is never replaced by a published
 release mid-work.
+
+Background installs are in builds from the second `2026.12.5` release (`2026.12.5.1`) onward.
+Earlier copies need one manual update first; from then on updates can install themselves.
