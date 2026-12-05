@@ -30,7 +30,16 @@ final class QoderProvider: ProviderRuntime {
                 suffix: "credits",
                 periodDurationMs: QoderUsageMapper.monthlyPeriodMs
             )
-            .exportingLimit("planCredits", unit: "credits")
+            .exportingLimit("planCredits", unit: "credits"),
+            .boundedCount(
+                id: "qoder.packCredits",
+                provider: provider,
+                title: "Pack Credits",
+                metricLabel: "Pack Credits",
+                limit: 100,
+                suffix: "credits"
+            )
+            .exportingLimit("packCredits", unit: "credits")
         ]
     }
 

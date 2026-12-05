@@ -1,19 +1,19 @@
 import XCTest
 @testable import OpenUsage
 
-/// Layout defaults for Qoder's single credit meter. Uses the real provider's registry with the real
-/// `DefaultLayout` seeds, so a change to its placement or pin is caught here.
+/// Layout defaults for Qoder's credit meters. Uses the real provider's registry with the real
+/// `DefaultLayout` seeds, so a change to placement or pinning is caught here.
 @MainActor
 final class QoderLayoutTests: XCTestCase {
 
     func testFreshDefaultsEnableAndPinPlanCredits() {
         let store = makeStore("FreshDefaults")
 
-        XCTAssertEqual(store.placed.map(\.descriptorID), ["qoder.credits"])
+        XCTAssertEqual(store.placed.map(\.descriptorID), ["qoder.credits", "qoder.packCredits"])
         XCTAssertEqual(store.pinnedMetricIDs, ["qoder.credits"])
 
         let group = store.customizeGroups.first { $0.provider.id == "qoder" }
-        XCTAssertEqual(group?.alwaysShownMetrics.map(\.id), ["qoder.credits"])
+        XCTAssertEqual(group?.alwaysShownMetrics.map(\.id), ["qoder.credits", "qoder.packCredits"])
         XCTAssertEqual(group?.expandedMetrics.map(\.id), [])
     }
 

@@ -7,12 +7,15 @@ Tracks your Qoder plan's credit quota by asking the `qodercli` that is already s
 | Metric | Meaning |
 |---|---|
 | Plan Credits | Credits used this billing window against the plan's total allowance |
+| Pack Credits | Credits used out of the personal resource packs (campaign grants and purchases) |
 
-Plan Credits is always visible and pinned to the menu bar by default. The reset time is the
-`expiresAt` instant Qoder reports for the current quota window, so the row counts down to when the
-allowance refills. When Qoder reports your plan (its `userType`), OpenQuota shows a readable form of
-it beside the provider name — for example `personal_professional_trial` becomes "Personal
-Professional Trial".
+Plan Credits is pinned to the menu bar by default; both rows are enabled out of the box. The plan's
+reset time is the `expiresAt` instant Qoder reports for the current quota window, so the row counts
+down to when the allowance refills. The payload aggregates all resource packs into one bucket and
+carries no per-pack expiry, so Pack Credits has no countdown. The two pools are independent: when the
+plan allowance is drained (or a trial ends), Pack Credits still reports on its own. When Qoder reports
+your plan (its `userType`), OpenQuota shows a readable form of it beside the provider name — for
+example `personal_professional_trial` becomes "Personal Professional Trial".
 
 ## Where credentials come from
 
@@ -25,9 +28,9 @@ Sign in once with the CLI (or the Qoder app), then enable Qoder in **Customize**
 
 OpenQuota runs `qodercli --sdk` with `QODER_AGENT_SDK_DAEMON=1` and speaks the CLI's NDJSON daemon
 protocol. It sends one `daemon.initialize` request (protocol v2, `multi_session_v2`, `qodercli`
-auth), then one `daemon.get_usage_info` request, and reads the same `userQuota` the CLI's `/usage`
-shows: `total`, `used`, and the `credits` unit, plus `expiresAt` for the reset. No turn is started,
-so no credits are spent.
+auth), then one `daemon.get_usage_info` request, and reads the same quota the CLI's `/usage` shows:
+`userQuota` (`total`, `used`, `unit`, plus `expiresAt` for the reset) and `addOnQuota`, the aggregate
+of the account's personal resource packs. No turn is started, so no credits are spent.
 
 The direct HTTP quota endpoints sign each request with HMAC over a WASM module and encrypt the
 response, so reusing the CLI's own authenticated transport avoids reimplementing that. The request

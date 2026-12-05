@@ -48,6 +48,60 @@ struct QoderUsageMapperTests {
         #expect(resetsAt == nil)
     }
 
+    @Test func mapsPlanAndPackAsIndependentMeters() throws {
+        // Shape captured from a live `daemon.get_usage_info` response after claiming a daily pack.
+        let json = """
+        {
+          "usage": {
+            "userType": "personal_professional_trial",
+            "expiresAt": 1797407533818,
+            "userQuota": { "total": 300, "used": 280, "remaining": 20, "percentage": 93, "unit": "credits" },
+            "addOnQuota": { "total": 100, "used": 0, "remaining": 100, "percentage": 0, "unit": "credits",
+                            "detailUrl": "https://qoder.com/account/usage" }
+          }
+        }
+        """
+        let mapped = try QoderUsageMapper.map(Data(json.utf8))
+        #expect(mapped.lines.count == 2)
+
+        guard case .progress(_, let planUsed, let planLimit, _, let planResetsAt, let planPeriod, _) = mapped.lines[0] else {
+            Issue.record("expected a plan progress line")
+            return
+        }
+        #expect(planUsed == 280)
+        #expect(planLimit == 300)
+        #expect(planResetsAt == Date(timeIntervalSince1970: 1_797_407_533.818))
+        #expect(planPeriod == QoderUsageMapper.monthlyPeriodMs)
+
+        guard case .progress(let label, let packUsed, let packLimit, let format, let packResetsAt, let packPeriod, _) = mapped.lines[1] else {
+            Issue.record("expected a pack progress line")
+            return
+        }
+        #expect(label == "Pack Credits")
+        #expect(packUsed == 0)
+        #expect(packLimit == 100)
+        #expect(format == .count(suffix: "credits"))
+        // The payload aggregates packs and carries no expiry for them.
+        #expect(packResetsAt == nil)
+        #expect(packPeriod == nil)
+    }
+
+    @Test func packMeterSurvivesADrainedPlanBucket() throws {
+        let json = """
+        {"usage":{"userType":"personal_professional","userQuota":{"total":0,"used":0,"unit":"credits"},
+                  "addOnQuota":{"total":100,"used":40,"unit":"credits"}}}
+        """
+        let mapped = try QoderUsageMapper.map(Data(json.utf8))
+        #expect(mapped.lines.count == 1)
+        guard case .progress(let label, let used, let limit, _, _, _, _) = mapped.lines[0] else {
+            Issue.record("expected a pack progress line")
+            return
+        }
+        #expect(label == "Pack Credits")
+        #expect(used == 40)
+        #expect(limit == 100)
+    }
+
     @Test func missingQuotaThrows() {
         let json = #"{"usage":{"userType":"personal_professional"}}"#
         #expect(throws: QoderError.self) {

@@ -54,7 +54,7 @@ enum DefaultLayout {
         "openrouter.credits", "openrouter.balance",
         "openrouter.today", "openrouter.week", "openrouter.month", "openrouter.keyLimit",
 
-        "qoder.credits",
+        "qoder.credits", "qoder.packCredits",
 
         "zai.session", "zai.weekly", "zai.webSearches"
     ]
