@@ -159,7 +159,7 @@ cat >"$INFO_PLIST" <<PLIST
   <string>NSApplication</string>
   <key>NSHighResolutionCapable</key>
   <true/>
-$( [ -n "$FEED_URL" ] && printf '  <key>SUFeedURL</key><string>%s</string>\n  <key>SUPublicEDKey</key><string>%s</string>\n  <key>SUEnableAutomaticChecks</key><true/>\n  <key>SUScheduledCheckInterval</key><integer>3600</integer>\n' "$FEED_URL" "$SPARKLE_PUBLIC_KEY" )
+$( [ -n "$FEED_URL" ] && printf '  <key>SUFeedURL</key><string>%s</string>\n  <key>SUPublicEDKey</key><string>%s</string>\n  <key>SUEnableAutomaticChecks</key><true/>\n  <key>SUAutomaticallyUpdate</key><true/>\n  <key>SUScheduledCheckInterval</key><integer>3600</integer>\n' "$FEED_URL" "$SPARKLE_PUBLIC_KEY" )
   <key>NSUbiquitousContainers</key>
   <dict>
     <key>iCloud.com.hxutixnnn.openquota.dev</key>

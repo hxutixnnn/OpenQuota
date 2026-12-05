@@ -46,9 +46,10 @@ BUNDLE_ID=com.hxutixnnn.openquota ./script/build_and_run.sh build
 cp -R dist/OpenQuota.app /Applications/
 ```
 
-The build is ad-hoc signed, which has two consequences: iCloud sync stays off, and
-in-app updates are disabled (there is no Sparkle feed). `brew upgrade --cask
-openusage` installs upstream over it.
+The build uses a local development certificate and is not notarized, which has two consequences:
+iCloud sync stays off, and the default developer build (`com.hxutixnnn.openquota.dev`) carries no
+Sparkle feed, so in-app updates are disabled there. The published release build does carry the feed.
+`brew upgrade --cask openusage` installs upstream over it.
 
 The default bundle id is `com.hxutixnnn.openquota`. Passing
 `BUNDLE_ID=com.robinebers.openusage` inherits an existing OpenUsage install's settings,

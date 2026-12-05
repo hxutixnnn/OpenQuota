@@ -242,7 +242,13 @@ struct SettingsScreen: View {
                 row("Check Automatically") {
                     Toggle("", isOn: $updater.automaticallyChecksForUpdates)
                         .settingsSwitchStyle()
-                        .hoverTooltip("Checks hourly and shows a banner when an update is available.")
+                        .hoverTooltip("Checks for updates hourly in the background.")
+                }
+                row("Install Automatically") {
+                    Toggle("", isOn: $updater.automaticallyDownloadsUpdates)
+                        .settingsSwitchStyle()
+                        .disabled(!updater.allowsAutomaticDownloads)
+                        .hoverTooltip("Downloads updates in the background and installs them when OpenQuota quits.")
                 }
                 row("Beta Updates") {
                     Toggle("", isOn: $updater.betaChannelEnabled)

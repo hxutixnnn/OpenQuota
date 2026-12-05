@@ -26,12 +26,16 @@ final class UpdaterController {
     private let presentationController: UpdaterPresentationController
     private var controller: SPUStandardUpdaterController?
     private var canCheckObservation: AnyCancellable?
+    private var allowsAutomaticDownloadsObservation: AnyCancellable?
 
     /// True once the real updater is running (release build with a feed). Settings reads this to decide
     /// whether to show the Updates section at all.
     private(set) var isActive = false
     /// Mirrors Sparkle's KVO `canCheckForUpdates`; drives the "Check for Updates…" button's enabled state.
     private(set) var canCheckForUpdates = false
+    /// Mirrors Sparkle's KVO `allowsAutomaticUpdates`. Background installs need automatic checks on;
+    /// the Settings toggle is disabled while checks are off.
+    private(set) var allowsAutomaticDownloads = false
     /// The display version of an update a *scheduled* check found (e.g. "0.8.1"), or `nil` when there's
     /// none pending. Set instead of showing Sparkle's window (which macOS keeps behind other apps for
     /// dockless apps); the dashboard renders it as an "Update Available" banner whose install button
@@ -53,6 +57,14 @@ final class UpdaterController {
     var automaticallyChecksForUpdates: Bool {
         get { controller?.updater.automaticallyChecksForUpdates ?? false }
         set { controller?.updater.automaticallyChecksForUpdates = newValue }
+    }
+
+    /// Backs the "Install Updates Automatically" toggle. With this on, Sparkle's silent background
+    /// driver downloads new versions without showing UI and installs them once OpenQuota quits.
+    /// Persisted by Sparkle under `SUAutomaticallyUpdate`; the release Info.plist ships it true.
+    var automaticallyDownloadsUpdates: Bool {
+        get { controller?.updater.automaticallyDownloadsUpdates ?? false }
+        set { controller?.updater.automaticallyDownloadsUpdates = newValue }
     }
 
     init(presentationController: UpdaterPresentationController = UpdaterPresentationController()) {
@@ -97,16 +109,23 @@ final class UpdaterController {
             .sink { [weak self] value in
                 MainActor.assumeIsolated { self?.canCheckForUpdates = value }
             }
+        allowsAutomaticDownloads = controller.updater.allowsAutomaticUpdates
+        allowsAutomaticDownloadsObservation = controller.updater.publisher(for: \.allowsAutomaticUpdates)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] value in
+                MainActor.assumeIsolated { self?.allowsAutomaticDownloads = value }
+            }
         AppLog.info(.updates, "started (feed present)")
     }
 
     /// Restores the update preferences to their defaults — the Settings "Reset All Settings" path:
-    /// stable channel, automatic checks on (the release Info.plist ships `SUEnableAutomaticChecks`
-    /// true). A dormant updater (dev build, no feed) has no auto-check state to restore; the
-    /// pass-through setter is a no-op there.
+    /// stable channel, automatic checks and background installs on (the release Info.plist ships
+    /// `SUEnableAutomaticChecks` and `SUAutomaticallyUpdate` true). A dormant updater (dev build,
+    /// no feed) has no updater state to restore; the pass-through setters are no-ops there.
     func resetToDefaults() {
         betaChannelEnabled = false
         automaticallyChecksForUpdates = true
+        automaticallyDownloadsUpdates = true
     }
 
     /// User-initiated check. Shows Sparkle's standard UI (progress, release notes, install prompt).
