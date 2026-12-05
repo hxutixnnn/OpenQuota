@@ -28,10 +28,10 @@ Everything else — providers, layout, CLI, local API — is upstream v0.7.16 be
 
 ## Install
 
-**Download:** grab `OpenQuota-0.7.28.zip` from the
+**Download:** grab `OpenQuota-2026.12.5.zip` from the
 [latest release](https://github.com/hxutixnnn/OpenQuota/releases/latest), unzip it and drag
-`OpenQuota.app` to Applications. It is ad-hoc signed, not notarized: on first launch,
-right-click the app and choose **Open**.
+`OpenQuota.app` to Applications. It is not notarized: on first launch, right-click the app and
+choose **Open**. Versions track the release date (`YYYY.M.D`).
 
 **From source:** requires macOS 15+ and the Xcode command line tools.
 

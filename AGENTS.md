@@ -15,8 +15,8 @@ AGENTS.md is the source of truth for agent instructions in this repository. CLAU
 `main` is the active development line; it ships via `.github/workflows/release.yml` (Sparkle appcast on `gh-pages`). Cut releases with the release-swift skill.
 
 ### Guardrails (do not break)
-- Versions are `0.7.x` and up. Never reuse a `0.6.x` number — those are the original edition's released tags, now frozen on the `tauri-legacy` branch (final release `v0.6.28`).
-- **Patch releases are cut automatically; a minor, major or beta version needs explicit approval first.** A verified fix on the active line gets the next patch number without asking. Anything else — a minor, major, or `-beta.N` tag — is a deliberate owner decision: propose the number and wait for sign-off before tagging or cutting that release.
+- Versions are date-based: `YYYY.M.D` with no zero padding (`2026.12.5`), set as both `APP_VERSION` and `APP_BUILD` in `script/build_and_run.sh` and tagged `v<version>`. Never reuse a date or the frozen legacy `0.6.x` tags from `tauri-legacy` (final release `v0.6.28`). A second release on the same day keeps `CFBundleShortVersionString` at `YYYY.M.D` and appends a fourth segment to `CFBundleVersion`/`sparkle:version` (`2026.12.5.1`), because Apple's short version allows at most three parts.
+- **Releases are cut automatically; a beta or pre-release needs explicit approval first.** A verified fix gets the version for the day it ships without asking. A `-beta.N` tag is a deliberate owner decision: propose it and wait for sign-off before tagging or cutting that release.
 - Beta releases use `-beta.N` tags and stay GitHub pre-releases on Sparkle's beta channel. Stable releases use plain tags and become GitHub "Latest".
 - Stable releases must carry forward the legacy `latest.json` so any remaining `0.6.x` installs can still update to `v0.6.28`. `release.yml` handles this; verify it with the release-swift skill.
 - Never leave a release in Draft, and never ship blank notes: the release-swift skill generates the changelog and verifies the published release after every cut.

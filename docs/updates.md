@@ -34,7 +34,11 @@ Update builds are published on OpenQuota's GitHub releases, and the list of avai
 download carries OpenQuota's own EdDSA signature, and the app verifies it against the
 `SUPublicEDKey` baked into the build before installing anything, so a tampered or replaced archive is
 refused. The signature, not Apple notarization, is what protects the download here: these builds are
-ad-hoc signed.
+signed with a development certificate, not notarized.
+
+Release versions are the date of the cut: `YYYY.M.D` with no zero padding (for example `2026.12.5`).
+A second release on the same day appends `.N` to the build number (`2026.12.5.1`); the version shown
+in the UI stays at three parts.
 
 Check for Updates works in builds from **0.7.20** onward, the first release that ships the feed URL.
 Earlier builds carry no feed and cannot check, so move to 0.7.20 once by hand. Only the app built for

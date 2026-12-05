@@ -25,8 +25,10 @@ APP_DISPLAY="OpenQuota"                 # user-facing app name
 BUNDLE_ID="${BUNDLE_ID:-com.hxutixnnn.openquota.dev}"
 ICLOUD_CONTAINER_ID="iCloud.com.hxutixnnn.openquota.dev"
 MIN_SYSTEM_VERSION="15.0"
-APP_VERSION="0.7.28"
-APP_BUILD="0.7.28"
+# Date-based version (AGENTS.md): YYYY.M.D of the release day; a second release the same day bumps
+# only APP_BUILD to YYYY.M.D.N while APP_VERSION stays at three parts.
+APP_VERSION="2026.12.5"
+APP_BUILD="2026.12.5"
 APP_VERSION_SUFFIX="${APP_VERSION_SUFFIX--dev}"   # empty for a release build
 
 # Sparkle update feed. The public key verifies the appcast's EdDSA signatures; its private half lives
