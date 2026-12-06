@@ -9,6 +9,11 @@ final class AntigravityQuotaSummaryMergeTests: XCTestCase {
         return used
     }
 
+    private func resetsAt(_ line: MetricLine?) -> Date? {
+        guard case .progress(_, _, _, _, let reset, _, _)? = line else { return nil }
+        return reset
+    }
+
     private let completeJSON = #"{"response":{"groups":[{"buckets":[{"bucketId":"gemini-5h","remainingFraction":1},{"bucketId":"gemini-weekly","remainingFraction":1},{"bucketId":"3p-5h","remainingFraction":1},{"bucketId":"3p-weekly","remainingFraction":1}]}]}}"#
 
     func testMergedSummariesTakeTheMostConsumedBucketPerID() {
@@ -28,6 +33,41 @@ final class AntigravityQuotaSummaryMergeTests: XCTestCase {
         let lines = AntigravityUsageMapper.parseQuotaSummaries([Data(argon(0.6).utf8), Data(argon(0.1).utf8)])
         XCTAssertEqual(lines?.map(\.label), ["Argon Weekly"], "two hosts' Argon groups must not read as an ambiguous bucket")
         XCTAssertEqual(lines?.map { used($0) }, [90])
+    }
+
+    /// 2026-12-06: the weekly window reset while `cloudcode-pa` still served the previous window
+    /// (27% left, reset Dec 8) and `daily-cloudcode-pa` served the new one (100% left, reset Dec 13).
+    /// Keeping the most-consumed bucket hid the reset; the newest window must win.
+    func testMergedSummariesPreferTheNewWindowWhenAHostLagsAcrossAReset() {
+        let production = #"{"groups":[{"buckets":[{"bucketId":"gemini-weekly","remainingFraction":0.27193433,"resetTime":"2026-12-08T09:32:51Z","window":"weekly"},{"bucketId":"gemini-5h","remainingFraction":1,"resetTime":"2026-12-06T09:01:39Z","window":"5h"}]}]}"#
+        let daily = #"{"groups":[{"buckets":[{"bucketId":"gemini-weekly","remainingFraction":1,"resetTime":"2026-12-13T04:01:41Z","window":"weekly"},{"bucketId":"gemini-5h","remainingFraction":1,"resetTime":"2026-12-06T09:01:41Z","window":"5h"}]}]}"#
+        let lines = AntigravityUsageMapper.parseQuotaSummaries([Data(production.utf8), Data(daily.utf8)])
+        XCTAssertEqual(lines?.map(\.label), ["Session", "Weekly"])
+        XCTAssertEqual(lines?.map { used($0) }, [0, 0], "the reset weekly window is empty, not 73% used")
+        XCTAssertEqual(
+            lines?.last.flatMap(resetsAt)?.timeIntervalSince1970,
+            OpenUsageISO8601.date(from: "2026-12-13T04:01:41Z")?.timeIntervalSince1970,
+            "the newer window's reset time travels with its reading"
+        )
+    }
+
+    func testMergedSummariesTakeMostConsumedWithinOneWindow() {
+        let production = #"{"groups":[{"buckets":[{"bucketId":"gemini-weekly","remainingFraction":0.5,"resetTime":"2026-12-13T04:01:39Z","window":"weekly"}]}]}"#
+        let daily = #"{"groups":[{"buckets":[{"bucketId":"gemini-weekly","remainingFraction":1,"resetTime":"2026-12-13T04:01:41Z","window":"weekly"}]}]}"#
+        let lines = AntigravityUsageMapper.parseQuotaSummaries([Data(production.utf8), Data(daily.utf8)])
+        XCTAssertEqual(lines?.map { used($0) }, [50],
+                       "a two-second host skew is the same window, so the smaller fraction still wins")
+    }
+
+    func testMergedSummariesPreferTheNewestArgonWindow() {
+        let argon = { (fraction: Double, reset: String) in
+            #"{"groups":[{"displayName":"Gemini 4 Argon","buckets":[{"bucketId":"gemini-argon-wtu-weekly","window":"weekly","remainingFraction":\#(fraction),"resetTime":"\#(reset)"}]}]}"#
+        }
+        let lines = AntigravityUsageMapper.parseQuotaSummaries([
+            Data(argon(0.6, "2026-12-08T09:32:51Z").utf8),
+            Data(argon(1, "2026-12-13T04:01:41Z").utf8)
+        ])
+        XCTAssertEqual(lines?.map { used($0) }, [0])
     }
 
     func testIsCompleteSummaryNeedsAllFourUsableBuckets() {
