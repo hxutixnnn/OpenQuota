@@ -1,4 +1,5 @@
 import AppKit
+import Sparkle
 import XCTest
 @testable import OpenUsage
 
@@ -60,5 +61,25 @@ final class UpdaterUserDriverDelegateTests: XCTestCase {
 
         XCTAssertTrue(sessionFinished)
         XCTAssertTrue(resolved)
+    }
+}
+
+@MainActor
+final class UpdaterChannelDelegateTests: XCTestCase {
+    func testBackgroundInstallRunsImmediatelyInsteadOfWaitingForQuit() {
+        let delegate = UpdaterChannelDelegate()
+        // Sparkle calls this delegate with the live updater; the decision must not depend on it, and
+        // SPUUpdater cannot be initialized outside Sparkle, so a stand-in is enough here.
+        let updater = unsafeBitCast(NSObject(), to: SPUUpdater.self)
+        var installed = false
+
+        let handled = delegate.updater(
+            updater,
+            willInstallUpdateOnQuit: .empty(),
+            immediateInstallationBlock: { installed = true }
+        )
+
+        XCTAssertTrue(handled)
+        XCTAssertTrue(installed)
     }
 }

@@ -13,10 +13,10 @@ they install, so you always get a genuine, unmodified build.
   notes, download, install) front and center. The banner's close button snoozes it; it comes back the
   next time the app finds the update.
 - **Background installs.** **Install Automatically** is on by default. When it is on, a found
-  update downloads silently and installs itself the next time OpenQuota quits, so there is no window,
-  banner, or relaunch prompt. The new version is running the next time you open the app. Updates that
-  need your attention first — major upgrades, informational releases, and critical updates — still ask.
-  With this switch off, updates wait for you via the banner and the update window instead.
+  update downloads silently and installs itself as soon as it is ready, then relaunches OpenQuota, so
+  there is no window, banner, or prompt. Updates that need your attention first — major upgrades,
+  informational releases, and critical updates — still ask. With this switch off, updates wait for you
+  via the banner and the update window instead.
 - **Manual check.** Open **Settings → Updates** and click **Check for Updates…** at any time.
   For both manual checks and banner installs, OpenQuota brings itself to the foreground before opening
   Sparkle so the update window doesn't get buried behind another app. Because OpenQuota normally lives
@@ -55,3 +55,5 @@ release mid-work.
 
 Background installs are in builds from the second `2026.12.5` release (`2026.12.5.1`) onward.
 Earlier copies need one manual update first; from then on updates can install themselves.
+Installing a background update immediately, with the relaunch, starts with `2026.12.6.1`; copies
+before it install the update the next time they quit.

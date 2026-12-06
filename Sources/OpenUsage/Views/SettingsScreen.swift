@@ -248,7 +248,7 @@ struct SettingsScreen: View {
                     Toggle("", isOn: $updater.automaticallyDownloadsUpdates)
                         .settingsSwitchStyle()
                         .disabled(!updater.allowsAutomaticDownloads)
-                        .hoverTooltip("Downloads updates in the background and installs them when OpenQuota quits.")
+                        .hoverTooltip("Downloads updates in the background, installs them, and relaunches OpenQuota as soon as one is ready.")
                 }
                 row("Beta Updates") {
                     Toggle("", isOn: $updater.betaChannelEnabled)
