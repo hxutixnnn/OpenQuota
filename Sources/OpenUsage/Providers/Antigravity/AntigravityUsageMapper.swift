@@ -56,10 +56,10 @@ enum AntigravityUsageMapper {
         parseQuotaSummaries([data])
     }
 
-    /// Several `RetrieveUserQuotaSummary` bodies (one per Cloud Code host) merged by bucket id: the
-    /// first usable bucket for each id wins. One host can omit a whole pool (seen 2026-10-17: the daily
-    /// host returned only the Claude group), so no single body is trusted to be complete. Nil only when
-    /// no body is a summary; otherwise the same rules as `parseQuotaSummary` apply.
+    /// Several `RetrieveUserQuotaSummary` bodies (one per Cloud Code host) merged by bucket id. One host
+    /// can omit a whole pool (seen 2026-10-17: the daily host returned only the Claude group), so no
+    /// single body is trusted to be complete. Nil only when no body is a summary; otherwise the same
+    /// rules as `parseQuotaSummary` apply.
     static func parseQuotaSummaries(_ bodies: [Data]) -> [MetricLine]? {
         let groupLists = bodies.compactMap { data -> [QuotaSummaryGroup]? in
             guard let groups = summaryGroups(data) else {
@@ -71,7 +71,7 @@ enum AntigravityUsageMapper {
         }
         guard !groupLists.isEmpty else { return nil }
 
-        var pooled: [String: (fraction: Double, resetTime: Date?)] = [:]
+        var readings: [String: [QuotaReading]] = [:]
         for bucket in groupLists.joined().filter({ $0.displayName != argonGroupName }).flatMap({ $0.buckets ?? [] }) {
             guard let id = bucket.bucketId, summaryBuckets.contains(where: { $0.bucketID == id }) else {
                 AppLog.warn(LogTag.plugin("antigravity"), "quota summary: skipping unrecognized bucket id '\(bucket.bucketId ?? "<absent>")'")
@@ -81,20 +81,18 @@ enum AntigravityUsageMapper {
                 AppLog.warn(LogTag.plugin("antigravity"), "quota summary: bucket '\(id)' has no usable remainingFraction; dropping its line")
                 continue
             }
-            // Hosts disagree: the production host has reported every bucket as 100% left while the daily
-            // host carried the real usage. Within one window usage only grows, so the smaller fraction is
-            // the honest reading; keep that host's reset time with it.
-            if let existing = pooled[id], existing.fraction <= fraction { continue }
-            pooled[id] = (fraction, bucket.resetTime.flatMap { OpenUsageISO8601.date(from: $0) })
+            readings[id, default: []].append(
+                QuotaReading(fraction: fraction, resetTime: bucket.resetTime.flatMap { OpenUsageISO8601.date(from: $0) })
+            )
         }
 
         var lines: [MetricLine] = summaryBuckets.compactMap { spec in
-            guard let entry = pooled[spec.bucketID] else { return nil }
-            return line(pool: spec.label, fraction: entry.fraction, resetTime: entry.resetTime, periodMs: spec.periodMs)
+            guard let reading = newestWindow(readings[spec.bucketID] ?? []) else { return nil }
+            return line(pool: spec.label, fraction: reading.fraction, resetTime: reading.resetTime, periodMs: spec.periodMs)
         }
-        // Argon is judged per body (one unambiguous weekly bucket per body), then the most-consumed
-        // reading across hosts wins, like the shared buckets above.
-        if let argon = groupLists.compactMap(argonQuota).min(by: { $0.fraction < $1.fraction }) {
+        // Argon is judged per body (one unambiguous weekly bucket per body), then merged across hosts
+        // like the shared buckets above.
+        if let argon = newestWindow(groupLists.compactMap(argonQuota)) {
             let line = self.line(
                 pool: AntigravityMetric.argonWeeklyLabel,
                 fraction: argon.fraction,
@@ -113,7 +111,34 @@ enum AntigravityUsageMapper {
     /// shared-pool groups still use only the known exact IDs above.
     private static let argonGroupName = "Gemini 4 Argon"
 
-    private static func argonQuota(_ groups: [QuotaSummaryGroup]) -> (fraction: Double, resetTime: Date?)? {
+    /// One host's answer for a bucket: how much is left and which window it describes.
+    private struct QuotaReading {
+        var fraction: Double
+        var resetTime: Date?
+    }
+
+    /// Google's hosts answer a few seconds apart, while consecutive windows are hours (5-hour) or a
+    /// week (weekly) apart.
+    private static let resetTimeSkew: TimeInterval = 5 * 60
+
+    /// Hosts can answer across a window reset: the lagging host keeps returning the previous window,
+    /// whose reset time is a whole period older. Within one window usage only grows, so the smaller
+    /// fraction is the honest reading; but across windows it would hide the reset. Readings are grouped
+    /// by window (reset times within `resetTimeSkew`), the newest window is kept, and the smaller
+    /// fraction wins inside it. Without reset times there is no window to compare, so the smaller
+    /// fraction wins as before.
+    private static func newestWindow(_ readings: [QuotaReading]) -> QuotaReading? {
+        let dated = readings.compactMap { reading in reading.resetTime.map { (reading, $0) } }
+        guard let (_, newest) = dated.max(by: { $0.1 < $1.1 }) else {
+            return readings.min { $0.fraction < $1.fraction }
+        }
+        return dated
+            .filter { newest.timeIntervalSince($0.1) <= resetTimeSkew }
+            .map(\.0)
+            .min { $0.fraction < $1.fraction }
+    }
+
+    private static func argonQuota(_ groups: [QuotaSummaryGroup]) -> QuotaReading? {
         let argonGroups = groups.filter { $0.displayName == argonGroupName }
         guard !argonGroups.isEmpty else { return nil }
         let buckets = argonGroups.flatMap { $0.buckets ?? [] }
@@ -136,7 +161,7 @@ enum AntigravityUsageMapper {
             AppLog.warn(LogTag.plugin("antigravity"), "Argon weekly quota has no usable remainingFraction; dropping its line")
             return nil
         }
-        return (fraction, bucket.resetTime.flatMap { OpenUsageISO8601.date(from: $0) })
+        return QuotaReading(fraction: fraction, resetTime: bucket.resetTime.flatMap { OpenUsageISO8601.date(from: $0) })
     }
 
     /// Whether one summary body already has a usable fraction for all four shared-pool buckets, so no
