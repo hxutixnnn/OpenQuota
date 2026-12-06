@@ -6,14 +6,16 @@ import Foundation
 struct CopilotUsageClient: Sendable {
     static let usageURL = "https://api.github.com/copilot_internal/user"
 
+    static func usageURL(host: String) -> String { "\(CopilotHost.apiBase(for: host))/copilot_internal/user" }
+
     var http: any HTTPClient
 
     init(http: any HTTPClient = URLSessionHTTPClient()) {
         self.http = http
     }
 
-    func fetchUsage(token: String) async throws -> HTTPResponse {
-        guard let url = URL(string: Self.usageURL) else {
+    func fetchUsage(token: String, host: String = CopilotHost.dotCom) async throws -> HTTPResponse {
+        guard let url = URL(string: Self.usageURL(host: host)) else {
             throw CopilotUsageError.invalidResponse
         }
 

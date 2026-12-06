@@ -24,6 +24,8 @@ struct ProviderAccountDiscoveryReadout: Sendable {
 
     let claude: Claude?
     let codex: Codex?
+    /// The GitHub accounts with a Copilot-capable token; `nil` when the Copilot pass didn't run.
+    var copilotAccounts: [CopilotAccountIdentity]?
 }
 
 struct ClaudeDesktopOrganization: Sendable {
@@ -39,7 +41,8 @@ extension ProviderAccountAssembly {
         families: Set<String>,
         listCodexHomeDirectories: @escaping @Sendable (String) -> [String],
         desktop: ClaudeDesktopAuthStore?,
-        listDesktopOrganizationDirectories: @escaping @Sendable (URL) -> [String]
+        listDesktopOrganizationDirectories: @escaping @Sendable (URL) -> [String],
+        copilotAuth: CopilotAuthStore? = nil
     ) async -> ProviderAccountDiscoveryReadout {
         let hasEstablishedCodexAccounts = accountsStore.records.contains {
             $0.family == "codex" && $0.identityKey.contains("|")
@@ -60,7 +63,10 @@ extension ProviderAccountAssembly {
                 listDirectories: listCodexHomeDirectories
             )
         }.value
-        return await ProviderAccountDiscoveryReadout(claude: claude, codex: codex)
+        async let copilotAccounts = Task.detached(priority: .userInitiated) {
+            copilotAuth.map { auth in auth.discoverAccounts().compactMap(\.identity) }
+        }.value
+        return await ProviderAccountDiscoveryReadout(claude: claude, codex: codex, copilotAccounts: copilotAccounts)
     }
 
     nonisolated static func readClaude(

@@ -6,12 +6,15 @@ struct ProviderIcon: View {
     let id: String
     var size: CGFloat = 18
 
+    /// Account cards (`copilot@ab12cd34`) share their family's icon.
+    private var family: String { id.split(separator: "@").first.map(String.init) ?? id }
+
     var body: some View {
         Group {
-            if UIImage(named: "provider-\(id)") != nil {
-                Image("provider-\(id)").resizable().scaledToFit()
+            if UIImage(named: "provider-\(family)") != nil {
+                Image("provider-\(family)").resizable().scaledToFit()
             } else {
-                Image(systemName: Self.fallbackSymbol(id)).resizable().scaledToFit().padding(size * 0.1)
+                Image(systemName: Self.fallbackSymbol(family)).resizable().scaledToFit().padding(size * 0.1)
             }
         }
         .frame(width: size, height: size)

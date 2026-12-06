@@ -8,6 +8,7 @@ enum ProviderCatalog {
         defaults: UserDefaults = .standard,
         claudeCards: [ClaudeAccountCard] = [],
         codex: CodexAccountDiscovery = CodexAccountDiscovery(),
+        copilotCards: [CopilotAccountCard] = [],
         claudeIdentityKeys: [String: String] = [:]
     ) -> [ProviderRuntime] {
         // Default provider order (see AGENTS.md "## Providers"): the three established providers first,
@@ -71,8 +72,23 @@ enum ProviderCatalog {
         providers += [
             CursorProvider(),
             AbacusAIProvider(),
-            AntigravityProvider(),
-            CopilotProvider(defaults: defaults),
+            AntigravityProvider()
+        ]
+        if copilotCards.isEmpty {
+            providers.append(CopilotProvider(defaults: defaults))
+        } else {
+            providers += copilotCards.map { card in
+                CopilotProvider(
+                    provider: CopilotProvider.makeProvider(
+                        id: card.id,
+                        displayName: copilotCards.count == 1 ? "Copilot" : card.displayName
+                    ),
+                    account: card.identity,
+                    defaults: defaults
+                )
+            }
+        }
+        providers += [
             DevinProvider(),
             GrokProvider(),
             MistralProvider(),

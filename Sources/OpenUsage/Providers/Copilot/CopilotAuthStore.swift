@@ -1,8 +1,17 @@
 import Foundation
 
 /// A GitHub token already on the machine, usable against the Copilot usage endpoint.
-struct CopilotToken: Hashable, Sendable {
+struct CopilotToken: Hashable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     var value: String
+    /// The GitHub host the token belongs to; selects the API base the usage call goes to.
+    var host: String = CopilotHost.dotCom
+    /// The account's login when its source names one (gh `users:`, editor `user`).
+    var login: String?
+
+    var description: String { "CopilotToken(host: \(host), login: \(login ?? "unknown"), value: redacted)" }
+    var debugDescription: String { description }
+
+    var identity: CopilotAccountIdentity? { login.map { CopilotAccountIdentity(host: host, login: $0) } }
 }
 
 enum CopilotAuthError: Error, LocalizedError, Equatable {
