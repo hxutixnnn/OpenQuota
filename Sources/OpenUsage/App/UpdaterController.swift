@@ -213,12 +213,28 @@ final class UpdaterPresentationController {
 /// Channel selection. `SPUUpdaterDelegate` is `NS_SWIFT_UI_ACTOR` (main-actor) in Sparkle, so this
 /// delegate is too — which lets `allowedChannels` read the main-actor-isolated defaults key directly.
 @MainActor
-private final class UpdaterChannelDelegate: NSObject, SPUUpdaterDelegate {
+final class UpdaterChannelDelegate: NSObject, SPUUpdaterDelegate {
     /// Stable channel is the default (every user). Returning `["beta"]` additionally opts a user into
     /// pre-release items tagged `<sparkle:channel>beta</sparkle:channel>`; Sparkle always includes the
     /// default channel regardless, so stable users are never starved of stable releases.
     func allowedChannels(for updater: SPUUpdater) -> Set<String> {
         UserDefaults.standard.bool(forKey: UpdaterController.betaChannelDefaultsKey) ? ["beta"] : []
+    }
+
+    /// Background installs normally wait for the next quit. Install as soon as Sparkle has staged the
+    /// download instead, and let it relaunch OpenQuota. Returning `true` takes over Sparkle's
+    /// scheduler, so this is the only path that can install a background update while the app runs.
+    /// Sparkle never offers major, informational, or signing-failed updates here, and a critical
+    /// update still gets its own prompt, so only ordinary releases restart the app by themselves.
+    func updater(
+        _ updater: SPUUpdater,
+        willInstallUpdateOnQuit item: SUAppcastItem,
+        immediateInstallationBlock immediateInstallHandler: @escaping () -> Void
+    ) -> Bool {
+        guard !item.isCriticalUpdate else { return false }
+        AppLog.info(.updates, "installing \(item.displayVersionString), relaunching")
+        immediateInstallHandler()
+        return true
     }
 
     /// Records the result of each update cycle (per the issue's "Sparkle check result + channel"
