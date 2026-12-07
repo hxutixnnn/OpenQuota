@@ -1,59 +1,62 @@
 # Nebius Token Factory
 
-Tracks your [Nebius Token Factory](https://tokenfactory.nebius.com) API connection and the number of
-models available to your API key.
+Tracks your [Nebius Token Factory](https://tokenfactory.nebius.com) account balance — the prepaid
+dollar credit the console shows in its header.
 
 ## What it tracks
 
 | Metric | Meaning |
 |---|---|
-| Models | Count of models returned for your key |
-| API Status | Whether the key successfully connected to the API |
+| Balance | Your current account balance in dollars, read from the console's billing gateway |
 
-Models stays visible on the provider card. API Status sits behind the provider's caret. Neither metric
-is pinned to the menu bar by default.
-
-## Why there is no dollar balance
-
-Nebius Token Factory does not expose a public billing or balance endpoint for API keys, so OpenQuota
-cannot measure spend or remaining credit. The provider uses the models endpoint as a health check and
-links out to the console for usage details.
+Balance stays visible on the provider card and is not pinned to the menu bar by default.
 
 ## Where credentials come from
 
-Create or copy a key at [tokenfactory.nebius.com/api-keys](https://tokenfactory.nebius.com/api-keys),
-then add it in **Settings → API Keys** (recommended): expand Nebius Token Factory, paste the key, and
-Save. The key is stored at `~/.config/openquota/nebius.json` and picked up on the next refresh.
+Nebius Token Factory does not expose a public billing or balance endpoint for API keys. The balance
+lives behind the console's session-authenticated billing gateway, so OpenQuota uses the same session
+your browser uses. You capture it once and paste it — the same workflow other Nebius tooling
+(TokenPulse, for example) uses:
 
-You can also provide the key directly:
+1. Open [tokenfactory.nebius.com](https://tokenfactory.nebius.com) and sign in.
+2. Open the browser's developer tools (⌥⌘I) and switch to the **Network** tab.
+3. Open the payments page (**Organization → Payments**) so the console calls its billing API.
+4. Find any request to `tokenfactory.nebius.com/api-mfe/billing/…`, right-click it, and choose
+   **Copy → Copy as cURL**.
+5. In OpenQuota, open **Customize → Nebius Token Factory → Console Session**, paste, and Save. The
+   capture is stored at `~/.config/openquota/nebius.json` and picked up on the next refresh.
+
+The paste must carry the `cookie`, `x-csrf-token`, and `x-tenant-id` headers — every billing request
+sends all three, so any of them works. You can also provide the capture directly:
 
 1. **Config file:** `~/.config/openquota/nebius.json`:
 
    ```json
-   { "apiKey": "..." }
+   { "apiKey": "curl 'https://tokenfactory.nebius.com/api-mfe/billing/…' -H 'cookie: …' -H 'x-csrf-token: …' -H 'x-tenant-id: …'" }
    ```
 
-   A plain-text file containing just the key, or `~/.config/nebius/key.json`, also work.
+   The `apiKey` field holds the pasted capture verbatim; OpenQuota parses the headers out of it.
+   A plain-text file containing just the capture, or `~/.config/nebius/key.json`, also work.
 
-2. **Environment variable:** set `NEBIUS_API_KEY` in your shell profile. On launch the app reads your
-   login shell's environment, so a key exported there is picked up even when the app starts from Finder
-   or the Dock.
+2. **Environment variable:** set `NEBIUS_CONSOLE_SESSION` in your shell profile.
 
-A key saved through the app overrides an environment key. Removing the saved key falls back to the
-environment key, or to none.
+A capture saved through the app overrides an environment capture. Removing the saved capture falls
+back to the environment one, or to none.
+
+## When the session expires
+
+Console sessions don't live forever. When yours expires or rotates, the card shows **session
+expired** and the fix is the same capture again: copy a fresh billing request as cURL and paste it.
+The error message says exactly that.
 
 ## Under the hood
 
-One REST call with a `Bearer` token:
+Two POSTs to the console billing gateway, with the captured cookie, CSRF token, and tenant id:
 
-- `GET https://api.tokenfactory.nebius.com/v1/models` — the response schema is `ListModelResponse`,
-  with a `data` array of model objects. Entries with a non-empty `id` count toward the Models row.
+- `POST /api-mfe/billing/gateway/root/customers/getBillingEntitiesCreationStatus` with the tenant id —
+  resolves the account's customer and contract ids.
+- `POST /api-mfe/billing/gateway/root/customers/getBalance` with the contract id — answers the
+  balance as a decimal string ("24.99") in the contract's currency (Nebius bills in USD).
 
-## Troubleshooting
-
-- **"No Nebius Token Factory API key"** — add the key in Settings → API Keys, the config file, or
-  `NEBIUS_API_KEY`, then refresh.
-- **"Nebius Token Factory API key invalid"** — the API rejected the key with 401 or 403. Check or
-  recreate it at tokenfactory.nebius.com.
-- **"Couldn't reach Nebius Token Factory"** — the request did not complete. Check your connection.
-- **"model data unavailable"** — the API returned a malformed response, or a non-auth HTTP error.
+Success responses come back as HTTP 201, and an expired capture answers 401/403. The public
+inference API (`api.tokenfactory.nebius.com/v1`) is not involved.

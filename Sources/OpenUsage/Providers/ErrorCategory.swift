@@ -209,8 +209,8 @@ extension MistralUsageError: CategorizedError {
 extension NebiusAuthError: CategorizedError {
     var errorCategory: ErrorCategory {
         switch self {
-        case .missingKey: .notLoggedIn
-        case .invalidKey: .authInvalid
+        case .missingCapture: .notLoggedIn
+        case .invalidCapture, .sessionExpired: .authInvalid
         case .saveFailed, .deleteFailed: .other
         }
     }
@@ -229,8 +229,8 @@ extension NebiusUsageError: CategorizedError {
 extension TypeSafeAuthError: CategorizedError {
     var errorCategory: ErrorCategory {
         switch self {
-        case .missingKey: .notLoggedIn
-        case .invalidKey: .authInvalid
+        case .missingCapture: .notLoggedIn
+        case .invalidCapture, .sessionExpired: .authInvalid
         case .saveFailed, .deleteFailed: .other
         }
     }

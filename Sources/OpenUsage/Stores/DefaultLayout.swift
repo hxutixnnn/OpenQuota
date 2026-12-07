@@ -46,7 +46,7 @@ enum DefaultLayout {
 
         "mistral.api", "mistral.vibe", "mistral.payg",
 
-        "nebius.models", "nebius.status",
+        "nebius.balance",
 
         "ollama.session", "ollama.weekly", "ollama.monthly", "ollama.purchasedCredits",
 
@@ -58,7 +58,7 @@ enum DefaultLayout {
 
         "qoder.credits", "qoder.packCredits",
 
-        "typesafe.models", "typesafe.status",
+        "typesafe.balance",
 
         "zai.session", "zai.weekly", "zai.webSearches"
     ]
@@ -135,8 +135,7 @@ enum DefaultLayout {
         // Mistral: the two monthly allowance meters stay above the fold; the pay-as-you-go flag sits
         // below the caret.
         "mistral.payg",
-        // Nebius: the model count stays above the fold; the connection badge sits below the caret.
-        "nebius.status",
+        // Nebius: Balance is the only row, so it stays above the fold — nothing sits below the caret.
         // Ollama: the plan meters stay above the fold; purchased credits sit below the caret.
         "ollama.purchasedCredits",
         // OpenCode: the three Go caps (Session/Weekly/Monthly) and Usage Trend stay above the fold —
@@ -145,8 +144,7 @@ enum DefaultLayout {
         // OpenRouter: Credits meter + Balance stay above the fold; period spend and the per-key cap
         // sit below the caret.
         "openrouter.today", "openrouter.week", "openrouter.month", "openrouter.keyLimit",
-        // TypeSafe: the model count stays above the fold; the connection badge sits below the caret.
-        "typesafe.status",
+        // TypeSafe: Balance is the only row, so it stays above the fold — nothing sits below the caret.
         // Z.ai: Session meter stays above the fold; Web Searches (monthly count) sits below the caret.
         "zai.webSearches"
     ]

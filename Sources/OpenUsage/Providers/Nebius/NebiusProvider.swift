@@ -8,7 +8,7 @@ final class NebiusProvider: ProviderRuntime {
         icon: .providerMark("nebius"),
         links: [
             ProviderLink(label: "Usage", url: "https://tokenfactory.nebius.com/organization/usage"),
-            ProviderLink(label: "API Keys", url: "https://tokenfactory.nebius.com/api-keys")
+            ProviderLink(label: "Credits", url: "https://tokenfactory.nebius.com/organization/payments")
         ]
     )
 
@@ -28,40 +28,62 @@ final class NebiusProvider: ProviderRuntime {
 
     var widgetDescriptors: [WidgetDescriptor] {
         [
-            .values(id: "nebius.models", provider: provider, title: "Models",
-                    metricLabel: "Models", selection: .kind(.count)),
-            .badge(id: "nebius.status", provider: provider, title: "API Status",
-                   metricLabel: "API Status")
+            .values(id: "nebius.balance", provider: provider, title: "Balance",
+                    metricLabel: "Balance", selection: .kind(.dollars))
         ]
     }
 
     func hasLocalCredentials() async -> Bool {
-        // Same source as `refresh()`: a stored or environment-exported API key.
-        await loadOffMainActor { [authStore] in authStore.loadAPIKey() } != nil
+        // Same source as `refresh()`: a stored or environment-exported console capture.
+        await loadOffMainActor { [authStore] in authStore.hasCaptureMaterial() }
     }
 
     func refresh() async -> ProviderSnapshot {
-        guard let auth = await loadOffMainActor({ [authStore] in authStore.loadAPIKey() }) else {
-            return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.missingKey)
+        let loadResult = await loadOffMainActor { [authStore] in authStore.loadSession() }
+        let session: NebiusSession
+        switch loadResult {
+        case .none:
+            return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.missingCapture)
+        case .invalid:
+            return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.invalidCapture)
+        case .session(let resolved):
+            session = resolved
         }
 
-        let result = await load { try await usageClient.fetchModels(apiKey: auth.apiKey) }
-        switch result {
+        // Chain: tenant → billing entities (contract) → contract balance. The entities response
+        // parses at the boundary; a malformed one fails loudly instead of silently skipping the card.
+        let entitiesResult = await classify { try await usageClient.fetchBillingEntities(session: session) }
+        let entitiesBody: Data
+        switch entitiesResult {
         case .success(let body):
-            guard let lines = NebiusUsageMapper.lines(from: body) else {
+            entitiesBody = body
+        case .authFailure:
+            return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.sessionExpired)
+        case .failed(let error):
+            return ProviderSnapshot.error(provider: provider, error: error)
+        }
+
+        guard let contractId = NebiusUsageMapper.contractID(fromEntitiesBody: entitiesBody) else {
+            return ProviderSnapshot.error(provider: provider, error: NebiusUsageError.invalidResponse)
+        }
+
+        let balanceResult = await classify { try await usageClient.fetchBalance(session: session, contractId: contractId) }
+        switch balanceResult {
+        case .success(let body):
+            guard let lines = NebiusUsageMapper.lines(fromBalanceBody: body) else {
                 return ProviderSnapshot.error(provider: provider, error: NebiusUsageError.invalidResponse)
             }
             return ProviderSnapshot.make(provider: provider, plan: nil, lines: lines, refreshedAt: now())
         case .authFailure:
-            return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.invalidKey)
+            return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.sessionExpired)
         case .failed(let error):
             return ProviderSnapshot.error(provider: provider, error: error)
         }
     }
 
-    /// Run the models call and classify the outcome: the raw body on 2xx, an auth failure on
-    /// 401/403, or a typed failure for any other non-2xx or transport error.
-    private func load(_ call: () async throws -> HTTPResponse) async -> EndpointResult {
+    /// Classify one call: the raw body on 2xx (the gateway answers 201), an auth failure on
+    /// 401/403 (expired session or CSRF), or a typed failure for any other non-2xx or transport error.
+    private func classify(_ call: () async throws -> HTTPResponse) async -> EndpointResult {
         do {
             let response = try await call()
             if response.statusCode == 401 || response.statusCode == 403 { return .authFailure }
@@ -76,6 +98,8 @@ final class NebiusProvider: ProviderRuntime {
 }
 
 extension NebiusProvider: APIKeyManaging {
+    var apiKeySectionTitle: String { "Console Session" }
+    var apiKeyPlaceholder: String { "Paste a billing request copied as cURL" }
     var apiKeyStatus: APIKeyStatus { authStore.keyStatus() }
     func currentAPIKey() -> String? { authStore.currentAPIKey() }
     func saveAPIKey(_ key: String) throws { try authStore.saveAPIKey(key) }

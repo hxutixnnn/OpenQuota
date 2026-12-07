@@ -7,8 +7,8 @@ final class TypeSafeProvider: ProviderRuntime {
         displayName: "TypeSafe",
         icon: .providerMark("typesafe"),
         links: [
-            ProviderLink(label: "Dashboard", url: "https://console.typesafe.ai"),
-            ProviderLink(label: "Usage", url: "https://console.typesafe.ai")
+            ProviderLink(label: "Dashboard", url: "https://console.typesafe.ai/home"),
+            ProviderLink(label: "Credits", url: "https://console.typesafe.ai/billing")
         ]
     )
 
@@ -28,24 +28,29 @@ final class TypeSafeProvider: ProviderRuntime {
 
     var widgetDescriptors: [WidgetDescriptor] {
         [
-            .values(id: "typesafe.models", provider: provider, title: "Models",
-                    metricLabel: "Models", selection: .kind(.count)),
-            .badge(id: "typesafe.status", provider: provider, title: "API Status",
-                   metricLabel: "API Status")
+            .values(id: "typesafe.balance", provider: provider, title: "Balance",
+                    metricLabel: "Balance", selection: .kind(.dollars))
         ]
     }
 
     func hasLocalCredentials() async -> Bool {
-        // Same source as `refresh()`: a stored or environment-exported API key.
-        await loadOffMainActor { [authStore] in authStore.loadAPIKey() } != nil
+        // Same source as `refresh()`: a stored or environment-exported console capture.
+        await loadOffMainActor { [authStore] in authStore.hasCaptureMaterial() }
     }
 
     func refresh() async -> ProviderSnapshot {
-        guard let auth = await loadOffMainActor({ [authStore] in authStore.loadAPIKey() }) else {
-            return ProviderSnapshot.error(provider: provider, error: TypeSafeAuthError.missingKey)
+        let loadResult = await loadOffMainActor { [authStore] in authStore.loadSession() }
+        let session: TypeSafeSession
+        switch loadResult {
+        case .none:
+            return ProviderSnapshot.error(provider: provider, error: TypeSafeAuthError.missingCapture)
+        case .invalid:
+            return ProviderSnapshot.error(provider: provider, error: TypeSafeAuthError.invalidCapture)
+        case .session(let resolved):
+            session = resolved
         }
 
-        let result = await load { try await usageClient.fetchModels(apiKey: auth.apiKey) }
+        let result = await classify { try await usageClient.fetchBalance(session: session) }
         switch result {
         case .success(let body):
             guard let lines = TypeSafeUsageMapper.lines(from: body) else {
@@ -53,15 +58,15 @@ final class TypeSafeProvider: ProviderRuntime {
             }
             return ProviderSnapshot.make(provider: provider, plan: nil, lines: lines, refreshedAt: now())
         case .authFailure:
-            return ProviderSnapshot.error(provider: provider, error: TypeSafeAuthError.invalidKey)
+            return ProviderSnapshot.error(provider: provider, error: TypeSafeAuthError.sessionExpired)
         case .failed(let error):
             return ProviderSnapshot.error(provider: provider, error: error)
         }
     }
 
-    /// Run the models call and classify the outcome: the raw body on 2xx, an auth failure on
-    /// 401/403, or a typed failure for any other non-2xx or transport error.
-    private func load(_ call: () async throws -> HTTPResponse) async -> EndpointResult {
+    /// Classify one call: the raw body on 2xx, an auth failure on 401/403 (expired session), or a
+    /// typed failure for any other non-2xx or transport error.
+    private func classify(_ call: () async throws -> HTTPResponse) async -> EndpointResult {
         do {
             let response = try await call()
             if response.statusCode == 401 || response.statusCode == 403 { return .authFailure }
@@ -76,6 +81,8 @@ final class TypeSafeProvider: ProviderRuntime {
 }
 
 extension TypeSafeProvider: APIKeyManaging {
+    var apiKeySectionTitle: String { "Console Session" }
+    var apiKeyPlaceholder: String { "Paste a console request copied as cURL" }
     var apiKeyStatus: APIKeyStatus { authStore.keyStatus() }
     func currentAPIKey() -> String? { authStore.currentAPIKey() }
     func saveAPIKey(_ key: String) throws { try authStore.saveAPIKey(key) }

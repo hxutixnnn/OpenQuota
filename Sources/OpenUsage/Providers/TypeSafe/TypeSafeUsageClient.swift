@@ -1,7 +1,11 @@
 import Foundation
 
+/// Talks to the TypeSafe console API — the same endpoints the web console uses, because no public
+/// API-key billing endpoint exists. Auth is the session cookie alone; the balance endpoint is a
+/// plain GET and answers `{"balanceCents":499}` for the session's active organization (the console
+/// keeps the org selection in the cookies, so a capture tracks the org it was copied from).
 struct TypeSafeUsageClient: Sendable {
-    static let modelsURL = "https://api.typesafe.ai/v1/models"
+    static let balanceURL = "https://console.typesafe.ai/api/billing/balance"
 
     var http: any HTTPClient
 
@@ -9,10 +13,9 @@ struct TypeSafeUsageClient: Sendable {
         self.http = http
     }
 
-    /// Available models visible to this key. The endpoint doubles as the key-health check because
-    /// TypeSafe exposes no public billing or balance endpoint.
-    func fetchModels(apiKey: String) async throws -> HTTPResponse {
-        guard let url = URL(string: Self.modelsURL) else {
+    /// The active organization's credit balance in cents.
+    func fetchBalance(session: TypeSafeSession) async throws -> HTTPResponse {
+        guard let url = URL(string: Self.balanceURL) else {
             throw TypeSafeUsageError.invalidResponse
         }
 
@@ -20,8 +23,8 @@ struct TypeSafeUsageClient: Sendable {
             method: "GET",
             url: url,
             headers: [
-                "Authorization": "Bearer \(apiKey)",
-                "Accept": "application/json"
+                "Accept": "application/json",
+                "Cookie": session.cookieHeader
             ],
             timeout: 15
         ))
@@ -38,7 +41,7 @@ enum TypeSafeUsageError: Error, LocalizedError, Equatable {
         case .connectionFailed:
             return "Couldn't reach TypeSafe. Check your connection."
         case .invalidResponse:
-            return "TypeSafe model data unavailable. Try again later."
+            return "TypeSafe balance data unavailable. Try again later."
         case .requestFailed(let status):
             return "TypeSafe request failed (HTTP \(status))."
         }

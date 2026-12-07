@@ -1,36 +1,22 @@
 import Foundation
 
-/// Builds metric lines from the TypeSafe `/v1/models` payload. The OpenAPI schema is
-/// `ModelMetadataList`: `{ "models": [{ "name": "jev-latest", "description": "...",
-/// "release_date": "2026-09-15" }] }`. Only entries with a non-empty string `name` count as models;
-/// a missing or non-array `models` field is malformed and returns `nil` so the provider fails loudly.
+/// Builds metric lines from the TypeSafe console billing payload. `GET /api/billing/balance`
+/// answers `{"balanceCents":499}`; cents convert to the dollars figure the console shows as
+/// available credits. A missing or malformed `balanceCents` returns `nil` so the provider fails
+/// loudly instead of showing a wrong zero.
 enum TypeSafeUsageMapper {
     static func lines(from body: Data) -> [MetricLine]? {
         guard let root = ProviderParse.jsonObject(body),
-              let entries = root["models"] as? [[String: Any]]
+              let cents = ProviderParse.number(root["balanceCents"])
         else {
             return nil
         }
 
-        let models = entries.compactMap { entry -> String? in
-            guard let name = (entry["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !name.isEmpty
-            else {
-                return nil
-            }
-            return name
-        }
-
         return [
             .values(
-                label: "Models",
-                values: [MetricValue(
-                    number: Double(models.count),
-                    kind: .count,
-                    label: models.count == 1 ? "model" : "models"
-                )]
-            ),
-            .badge(label: "API Status", text: "Connected")
+                label: "Balance",
+                values: [MetricValue(number: cents / 100, kind: .dollars)]
+            )
         ]
     }
 }
