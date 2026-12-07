@@ -37,4 +37,14 @@ protocol APIKeyManaging: ProviderRuntime {
     /// Remove the saved key. If an env key is present the status falls back to `fromEnvironment`;
     /// otherwise `notSet`.
     func deleteAPIKey() throws
+    /// The section title in Customize. Providers whose secret is not literally an API key (a console
+    /// session capture, say) relabel it so the UI doesn't instruct the user to paste the wrong thing.
+    var apiKeySectionTitle: String { get }
+    /// The editable field's placeholder — a format hint for whatever secret the provider expects.
+    var apiKeyPlaceholder: String { get }
+}
+
+extension APIKeyManaging {
+    var apiKeySectionTitle: String { "API Key" }
+    var apiKeyPlaceholder: String { "sk-or-v1-…" }
 }

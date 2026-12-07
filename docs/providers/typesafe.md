@@ -1,59 +1,61 @@
 # TypeSafe
 
-Tracks your [TypeSafe](https://console.typesafe.ai) API connection and the number of models available
-to your API key.
+Tracks your [TypeSafe](https://console.typesafe.ai) credit balance — the prepaid dollar amount the
+console shows under Settings → Billing.
 
 ## What it tracks
 
 | Metric | Meaning |
 |---|---|
-| Models | Count of models returned for your key |
-| API Status | Whether the key successfully connected to the API |
+| Balance | Your current credit balance in dollars, read from the console's billing API |
 
-Models stays visible on the provider card. API Status sits behind the provider's caret. Neither metric
-is pinned to the menu bar by default.
-
-## Why there is no dollar balance
-
-TypeSafe does not expose a public billing or balance endpoint for API keys, so OpenQuota cannot measure
-spend or remaining credit. The provider uses the models endpoint as a health check and links out to the
-console for usage details.
+Balance stays visible on the provider card and is not pinned to the menu bar by default.
 
 ## Where credentials come from
 
-Create or copy a key at [console.typesafe.ai](https://console.typesafe.ai), then add it in
-**Settings → API Keys** (recommended): expand TypeSafe, paste the key, and Save. The key is stored at
-`~/.config/openquota/typesafe.json` and picked up on the next refresh.
+TypeSafe does not expose a public billing or balance endpoint for API keys — the inference API
+(`api.typesafe.ai`) only serves model inference. The balance lives behind the console's
+session-authenticated API, so OpenQuota uses the same session your browser uses. You capture it once
+and paste it:
 
-You can also provide the key directly:
+1. Open [console.typesafe.ai](https://console.typesafe.ai) and sign in.
+2. Open the browser's developer tools (⌥⌘I) and switch to the **Network** tab.
+3. Reload the page so the console calls its API.
+4. Find any request to `console.typesafe.ai/api/…` (for example `api/billing/balance`), right-click
+   it, and choose **Copy → Copy as cURL**.
+5. In OpenQuota, open **Customize → TypeSafe → Console Session**, paste, and Save. The capture is
+   stored at `~/.config/openquota/typesafe.json` and picked up on the next refresh.
+
+The paste must carry the `cookie` header — every console API request sends it. A paste of just the
+cookie header's value (`session=…; session_id=…`) also works, because TypeSafe needs nothing else.
+The cookies include the organization selection, so the balance tracks the organization that was
+active when you copied the request. You can also provide the capture directly:
 
 1. **Config file:** `~/.config/openquota/typesafe.json`:
 
    ```json
-   { "apiKey": "..." }
+   { "apiKey": "curl 'https://console.typesafe.ai/api/billing/balance' -H 'cookie: …'" }
    ```
 
-   A plain-text file containing just the key, or `~/.config/typesafe/key.json`, also work.
+   The `apiKey` field holds the pasted capture verbatim; OpenQuota parses the cookie header out of
+   it. A plain-text file containing just the capture, or `~/.config/typesafe/key.json`, also work.
 
-2. **Environment variable:** set `TYPESAFE_API_KEY` in your shell profile. `JEV_API_KEY` is also accepted
-   as a fallback. On launch the app reads your login shell's environment, so a key exported there is
-   picked up even when the app starts from Finder or the Dock.
+2. **Environment variable:** set `TYPESAFE_CONSOLE_SESSION` in your shell profile.
 
-A key saved through the app overrides an environment key. Removing the saved key falls back to the
-environment key, or to none.
+A capture saved through the app overrides an environment capture. Removing the saved capture falls
+back to the environment one, or to none.
+
+## When the session expires
+
+Console sessions don't live forever. When yours expires, the card shows **session expired** and the
+fix is the same capture again: copy a fresh request as cURL and paste it. The error message says
+exactly that.
 
 ## Under the hood
 
-One REST call with a `Bearer` token:
+One GET to the console API with the captured cookies:
 
-- `GET https://api.typesafe.ai/v1/models` — the response schema is `ModelMetadataList`, with a `models`
-  array of model objects. Entries with a non-empty `name` count toward the Models row.
+- `GET https://console.typesafe.ai/api/billing/balance` — answers `{"balanceCents":499}` for the
+  session's active organization; cents convert to the dollar figure the console displays.
 
-## Troubleshooting
-
-- **"No TypeSafe API key"** — add the key in Settings → API Keys, the config file, or
-  `TYPESAFE_API_KEY`, then refresh.
-- **"TypeSafe API key invalid"** — the API rejected the key with 401 or 403. Check or recreate it at
-  console.typesafe.ai.
-- **"Couldn't reach TypeSafe"** — the request did not complete. Check your connection.
-- **"model data unavailable"** — the API returned a malformed response, or a non-auth HTTP error.
+An expired capture answers 401 (`session_expired`). The public inference API is not involved.

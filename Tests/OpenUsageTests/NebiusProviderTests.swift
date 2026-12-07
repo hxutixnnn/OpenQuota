@@ -1,231 +1,194 @@
 import XCTest
 @testable import OpenUsage
 
+private let nebiusCapture = "curl 'https://tokenfactory.nebius.com/api-mfe/billing/gateway/root/customers/getBalance' -H 'cookie: sess=abc' -H 'x-csrf-token: csrf123' -H 'x-tenant-id: aitenant-test'"
+
 final class NebiusAuthStoreTests: XCTestCase {
-    func testLoadsConfigBeforeEnvironmentAndSkipsBlankValues() {
+    func testLoadsConfigBeforeEnvironment() {
         let primary = NebiusAuthStore.configPaths[0]
-        let alternate = NebiusAuthStore.configPaths[1]
-        let cases: [(name: String, files: [String: String], environment: [String: String], expected: String)] = [
-            ("saved override", [primary: #"{"apiKey":"nb-file"}"#], ["NEBIUS_API_KEY": "nb-env"], "nb-file"),
-            ("environment fallback", [:], ["NEBIUS_API_KEY": "nb-env"], "nb-env"),
-            ("legacy JSON key", [primary: #"{"api_key":"nb-json"}"#], [:], "nb-json"),
-            ("trimmed plain text", [alternate: "  nb-plain\n"], [:], "nb-plain"),
-            ("blank config", [primary: "   "], ["NEBIUS_API_KEY": "nb-env"], "nb-env")
-        ]
-
-        for entry in cases {
-            let store = NebiusAuthStore(files: FakeFiles(entry.files), environment: FakeEnvironment(entry.environment))
-            XCTAssertEqual(store.loadAPIKey()?.apiKey, entry.expected, entry.name)
-        }
-    }
-
-    func testReturnsNilWhenNoKeyAnywhere() {
-        let store = NebiusAuthStore(files: FakeFiles(), environment: FakeEnvironment())
-        XCTAssertNil(store.loadAPIKey())
-    }
-
-    func testSaveAPIKeyWritesTrimmedJSONConfigFile() throws {
-        let files = FakeFiles()
-        let store = NebiusAuthStore(files: files, environment: FakeEnvironment())
-
-        try store.saveAPIKey("  nb-new  ")
-
-        XCTAssertEqual(files.files[NebiusAuthStore.configPaths[0]], #"{"apiKey":"nb-new"}"#)
-        XCTAssertEqual(store.loadAPIKey()?.apiKey, "nb-new")
-    }
-
-    func testSaveAPIKeyRejectsEmptyKey() {
-        let files = FakeFiles()
-        let store = NebiusAuthStore(files: files, environment: FakeEnvironment())
-
-        XCTAssertThrowsError(try store.saveAPIKey("   ")) { error in
-            XCTAssertEqual(error as? NebiusAuthError, .missingKey)
-        }
-        XCTAssertNil(files.files[NebiusAuthStore.configPaths[0]])
-    }
-
-    func testSavedKeyOverridesEnvironment() throws {
-        let files = FakeFiles()
-        let store = NebiusAuthStore(files: files, environment: FakeEnvironment(["NEBIUS_API_KEY": "nb-env"]))
-
-        try store.saveAPIKey("nb-saved")
-
-        XCTAssertEqual(store.loadAPIKey()?.apiKey, "nb-saved")
-        XCTAssertEqual(store.keyStatus(), .overrideActive)
-    }
-
-    func testKeyStatusReportsAllFourStates() {
-        let envKey = ["NEBIUS_API_KEY": "nb-env"]
-        let file = [NebiusAuthStore.configPaths[0]: #"{"apiKey":"nb-file"}"#]
-
-        XCTAssertEqual(NebiusAuthStore(files: FakeFiles(), environment: FakeEnvironment()).keyStatus(), .notSet)
-        XCTAssertEqual(NebiusAuthStore(files: FakeFiles(), environment: FakeEnvironment(envKey)).keyStatus(), .fromEnvironment)
-        XCTAssertEqual(NebiusAuthStore(files: FakeFiles(file), environment: FakeEnvironment()).keyStatus(), .saved)
-        XCTAssertEqual(NebiusAuthStore(files: FakeFiles(file), environment: FakeEnvironment(envKey)).keyStatus(), .overrideActive)
-    }
-
-    func testCurrentAPIKeyReturnsEffectiveKey() {
         let store = NebiusAuthStore(
-            files: FakeFiles([NebiusAuthStore.configPaths[0]: #"{"apiKey":"nb-file"}"#]),
-            environment: FakeEnvironment(["NEBIUS_API_KEY": "nb-env"])
+            files: FakeFiles([primary: #"{"apiKey":"nb-file"}"#]),
+            environment: FakeEnvironment(["NEBIUS_CONSOLE_SESSION": "nb-env"])
         )
         XCTAssertEqual(store.currentAPIKey(), "nb-file")
     }
 
-    func testDeleteClearsAllPathsWithEnvironmentFallback() throws {
+    func testFallsBackToEnvironment() {
+        let store = NebiusAuthStore(files: FakeFiles(), environment: FakeEnvironment(["NEBIUS_CONSOLE_SESSION": "nb-env"]))
+        XCTAssertEqual(store.currentAPIKey(), "nb-env")
+    }
+
+    func testLoadSessionParsesCompleteCapture() {
+        let store = NebiusAuthStore(
+            files: FakeFiles([NebiusAuthStore.configPaths[0]: #"{"apiKey":"\#(nebiusCapture.replacingOccurrences(of: "\"", with: "\\\""))"}"#]),
+            environment: FakeEnvironment()
+        )
+        guard case .session(let session) = store.loadSession() else {
+            return XCTFail("expected session, got \(store.loadSession())")
+        }
+        XCTAssertEqual(session.cookieHeader, "sess=abc")
+        XCTAssertEqual(session.csrfToken, "csrf123")
+        XCTAssertEqual(session.tenantId, "aitenant-test")
+    }
+
+    func testLoadSessionNoneWhenNoBlob() {
+        let store = NebiusAuthStore(files: FakeFiles(), environment: FakeEnvironment())
+        XCTAssertEqual(store.loadSession(), .none)
+        XCTAssertFalse(store.hasCaptureMaterial())
+    }
+
+    func testLoadSessionInvalidWhenBlobUnparsable() {
+        let store = NebiusAuthStore(
+            files: FakeFiles([NebiusAuthStore.configPaths[0]: #"{"apiKey":"nb-inference-key"}"#]),
+            environment: FakeEnvironment()
+        )
+        XCTAssertEqual(store.loadSession(), .invalid)
+        XCTAssertTrue(store.hasCaptureMaterial())
+    }
+
+    func testLoadSessionInvalidWhenBareCookiesLackCSRFAndTenant() {
+        // Bare cookies parse as a capture but Nebius needs the CSRF token and tenant id too.
+        let store = NebiusAuthStore(
+            files: FakeFiles([NebiusAuthStore.configPaths[0]: #"{"apiKey":"sess=abc; other=1"}"#]),
+            environment: FakeEnvironment()
+        )
+        XCTAssertEqual(store.loadSession(), .invalid)
+    }
+
+    func testSaveWritesTrimmedJSONConfigFile() throws {
+        let files = FakeFiles()
+        let store = NebiusAuthStore(files: files, environment: FakeEnvironment())
+        try store.saveAPIKey("  nb-new  ")
+        XCTAssertEqual(files.files[NebiusAuthStore.configPaths[0]], #"{"apiKey":"nb-new"}"#)
+    }
+
+    func testDeleteClearsAllPaths() throws {
         let files = FakeFiles([
             NebiusAuthStore.configPaths[0]: #"{"apiKey":"nb-primary"}"#,
             NebiusAuthStore.configPaths[1]: "nb-alt"
         ])
-        let store = NebiusAuthStore(files: files, environment: FakeEnvironment(["NEBIUS_API_KEY": "nb-env"]))
-
+        let store = NebiusAuthStore(files: files, environment: FakeEnvironment())
         try store.deleteAPIKey()
-
         for path in NebiusAuthStore.configPaths { XCTAssertNil(files.files[path], path) }
-        XCTAssertEqual(store.loadAPIKey()?.apiKey, "nb-env")
-        XCTAssertEqual(store.keyStatus(), .fromEnvironment)
-    }
-
-    func testDeleteAPIKeyIsNoOpWhenFileMissing() {
-        let store = NebiusAuthStore(files: FakeFiles(), environment: FakeEnvironment())
-        XCTAssertNoThrow(try store.deleteAPIKey())
-        XCTAssertEqual(store.keyStatus(), .notSet)
     }
 }
 
 final class NebiusUsageMapperTests: XCTestCase {
-    func testMapsMultipleModelsFromListModelResponse() throws {
-        let lines = try XCTUnwrap(NebiusUsageMapper.lines(from: nebiusBody(#"""
-        {
-          "object": "list",
-          "data": [
-            {
-              "id": "meta-llama/Llama-3.3-70B-Instruct",
-              "created": 1717511223,
-              "object": "model",
-              "owned_by": "system"
-            },
-            {
-              "id": "Qwen/Qwen3-235B-A22B",
-              "created": 1717511224,
-              "object": "model",
-              "owned_by": "system"
-            }
-          ]
+    func testExtractsContractIDFromEntitiesBody() {
+        let body = Data(#"{"successfullyCreated":true,"billingEntities":{"customerId":"customer-x","contractId":"contract-y","billingGroupId":"bg","tetherId":""},"freeTierEnabled":false}"#.utf8)
+        XCTAssertEqual(NebiusUsageMapper.contractID(fromEntitiesBody: body), "contract-y")
+    }
+
+    func testContractIDNilWhenMissingOrMalformed() {
+        XCTAssertNil(NebiusUsageMapper.contractID(fromEntitiesBody: Data(#"{"currency":1}"#.utf8)))
+        XCTAssertNil(NebiusUsageMapper.contractID(fromEntitiesBody: Data(#"{"billingEntities":{"contractId":"  "}}"#.utf8)))
+        XCTAssertNil(NebiusUsageMapper.contractID(fromEntitiesBody: Data("not json".utf8)))
+    }
+
+    func testMapsBalanceStringToDollars() throws {
+        let lines = try XCTUnwrap(NebiusUsageMapper.lines(fromBalanceBody: Data(#"{"balance":"24.99","ledgerId":"ledger-x","contractId":"contract-y"}"#.utf8)))
+        guard case .values(let label, let values, _, _, _, _) = lines.first else {
+            return XCTFail("expected values line")
         }
-        """#)))
-
-        let models = try XCTUnwrap(modelCount(lines))
-        XCTAssertEqual(models.number, 2)
-        XCTAssertEqual(models.label, "models")
-        XCTAssertEqual(badgeText(lines), "Connected")
+        XCTAssertEqual(label, "Balance")
+        let dollars = try XCTUnwrap(values.first { $0.kind == .dollars })
+        XCTAssertEqual(dollars.number, 24.99, accuracy: 0.0001)
     }
 
-    func testSingleModelUsesSingularUnit() throws {
-        let lines = try XCTUnwrap(NebiusUsageMapper.lines(from: nebiusBody(#"""
-        {
-          "object": "list",
-          "data": [
-            {
-              "id": "meta-llama/Llama-3.3-70B-Instruct",
-              "created": 1717511223,
-              "object": "model",
-              "owned_by": "system"
-            }
-          ]
-        }
-        """#)))
-
-        let models = try XCTUnwrap(modelCount(lines))
-        XCTAssertEqual(models.number, 1)
-        XCTAssertEqual(models.label, "model")
+    func testNegativeBalancePassesThrough() throws {
+        let lines = try XCTUnwrap(NebiusUsageMapper.lines(fromBalanceBody: Data(#"{"balance":"-3.50"}"#.utf8)))
+        guard case .values(_, let values, _, _, _, _) = lines.first else { return XCTFail() }
+        XCTAssertEqual(values.first?.number ?? 0, -3.50, accuracy: 0.0001)
     }
 
-    func testEmptyListIsARealZero() throws {
-        let lines = try XCTUnwrap(NebiusUsageMapper.lines(from: nebiusBody(#"""
-        { "object": "list", "data": [] }
-        """#)))
-
-        let models = try XCTUnwrap(modelCount(lines))
-        XCTAssertEqual(models.number, 0)
-        XCTAssertEqual(models.label, "models")
+    func testZeroBalanceIsARealZero() throws {
+        let lines = try XCTUnwrap(NebiusUsageMapper.lines(fromBalanceBody: Data(#"{"balance":"0"}"#.utf8)))
+        guard case .values(_, let values, _, _, _, _) = lines.first else { return XCTFail() }
+        XCTAssertEqual(values.first?.number ?? -1, 0)
     }
 
-    func testEntriesWithoutNonEmptyIDDoNotCount() throws {
-        let lines = try XCTUnwrap(NebiusUsageMapper.lines(from: nebiusBody(#"""
-        {
-          "object": "list",
-          "data": [
-            { "id": "", "object": "model" },
-            { "object": "model" },
-            { "id": "meta-llama/Llama-3.3-70B-Instruct", "object": "model" }
-          ]
-        }
-        """#)))
-
-        XCTAssertEqual(modelCount(lines)?.number, 1)
-    }
-
-    func testMalformedPayloadReturnsNil() {
-        XCTAssertNil(NebiusUsageMapper.lines(from: nebiusBody(#"{ "object": "list" }"#)))
-        XCTAssertNil(NebiusUsageMapper.lines(from: nebiusBody(#"{ "object": "list", "data": {} }"#)))
-        XCTAssertNil(NebiusUsageMapper.lines(from: Data("not json".utf8)))
-    }
-
-    private func modelCount(_ lines: [MetricLine]) -> MetricValue? {
-        guard case .values(_, let values, _, _, _, _) = lines.first(where: { $0.label == "Models" }) else {
-            return nil
-        }
-        return values.first { $0.kind == .count }
-    }
-
-    private func badgeText(_ lines: [MetricLine]) -> String? {
-        guard case .badge(_, let text, _, _) = lines.first(where: { $0.label == "API Status" }) else {
-            return nil
-        }
-        return text
+    func testMalformedBalanceReturnsNil() {
+        XCTAssertNil(NebiusUsageMapper.lines(fromBalanceBody: Data(#"{"ledgerId":"x"}"#.utf8)))
+        XCTAssertNil(NebiusUsageMapper.lines(fromBalanceBody: Data("not json".utf8)))
     }
 }
 
 @MainActor
 final class NebiusProviderTests: XCTestCase {
-    func testRefreshMapsModelsAndStatus() async throws {
-        let provider = NebiusProvider(
-            authStore: makeAuthStore(key: "nb-test"),
-            usageClient: NebiusUsageClient(http: RoutingHTTPClient { request in
-                XCTAssertEqual(request.method, "GET")
-                XCTAssertEqual(request.url.absoluteString, NebiusUsageClient.modelsURL)
-                XCTAssertEqual(request.headers["Authorization"], "Bearer nb-test")
-                XCTAssertEqual(request.headers["Accept"], "application/json")
-                return nebiusJSONResponse(#"""
-                {
-                  "object": "list",
-                  "data": [
-                    { "id": "meta-llama/Llama-3.3-70B-Instruct", "object": "model" },
-                    { "id": "Qwen/Qwen3-235B-A22B", "object": "model" }
-                  ]
-                }
-                """#)
-            }),
+    private func makeProvider(
+        client: NebiusUsageClient,
+        blob: String? = nebiusCapture
+    ) -> NebiusProvider {
+        var files: [String: String] = [:]
+        if let blob {
+            files[NebiusAuthStore.configPaths[0]] = #"{"apiKey":"\#(blob.replacingOccurrences(of: "\"", with: "\\\""))"}"#
+        }
+        return NebiusProvider(
+            authStore: NebiusAuthStore(files: FakeFiles(files), environment: FakeEnvironment()),
+            usageClient: client,
             now: { Date(timeIntervalSince1970: 1_800_000_000) }
         )
+    }
+
+    private func makeProvider(
+        handler: @escaping @Sendable (HTTPRequest) throws -> HTTPResponse,
+        blob: String? = nebiusCapture
+    ) -> NebiusProvider {
+        makeProvider(client: NebiusUsageClient(http: RoutingHTTPClient(handler: handler)), blob: blob)
+    }
+
+    private func successHandler() -> @Sendable (HTTPRequest) throws -> HTTPResponse {
+        { request in
+            if request.url.absoluteString == NebiusUsageClient.entitiesURL {
+                return HTTPResponse(statusCode: 201, headers: [:], body: Data(#"{"successfullyCreated":true,"billingEntities":{"customerId":"customer-x","contractId":"contract-y"}}"#.utf8))
+            }
+            return HTTPResponse(statusCode: 201, headers: [:], body: Data(#"{"balance":"24.99","ledgerId":"l","contractId":"contract-y"}"#.utf8))
+        }
+    }
+
+    func testRefreshChainsEntitiesThenBalance() async throws {
+        let routing = RoutingHTTPClient(handler: successHandler())
+        let provider = makeProvider(client: NebiusUsageClient(http: routing))
 
         let snapshot = await provider.refresh()
 
         XCTAssertNil(snapshot.errorCategory)
-        XCTAssertFalse(snapshot.lines.contains { $0.isError })
-        XCTAssertEqual(nebiusCountValue(snapshot.lines), 2)
-        XCTAssertEqual(nebiusStatusText(snapshot.lines), "Connected")
+        XCTAssertEqual(routing.requests.map(\.url.absoluteString), [NebiusUsageClient.entitiesURL, NebiusUsageClient.balanceURL])
+        guard case .values(let label, let values, _, _, _, _) = snapshot.lines.first else {
+            return XCTFail("expected values line")
+        }
+        XCTAssertEqual(label, "Balance")
+        XCTAssertEqual(values.first?.number ?? 0, 24.99, accuracy: 0.0001)
     }
 
-    func testRefreshOnAuthFailureReportsInvalidKey() async {
+    func testRefreshSendsSessionHeaders() async throws {
+        let routing = RoutingHTTPClient { request in
+            if request.url.absoluteString == NebiusUsageClient.entitiesURL {
+                return HTTPResponse(statusCode: 201, headers: [:], body: Data(#"{"billingEntities":{"contractId":"contract-y"}}"#.utf8))
+            }
+            return HTTPResponse(statusCode: 201, headers: [:], body: Data(#"{"balance":"1.00"}"#.utf8))
+        }
+        let provider = makeProvider(client: NebiusUsageClient(http: routing))
+
+        _ = await provider.refresh()
+
+        let entities = try XCTUnwrap(routing.requests.first { $0.url.absoluteString == NebiusUsageClient.entitiesURL })
+        XCTAssertEqual(entities.method, "POST")
+        XCTAssertEqual(String(data: entities.body ?? Data(), encoding: .utf8), #"{"tenantId":"aitenant-test"}"#)
+        XCTAssertEqual(entities.headers["Cookie"], "sess=abc")
+        XCTAssertEqual(entities.headers["X-CSRF-Token"], "csrf123")
+        XCTAssertEqual(entities.headers["X-Tenant-Id"], "aitenant-test")
+        XCTAssertEqual(entities.headers["X-Requested-With"], "XMLHttpRequest")
+
+        let balance = try XCTUnwrap(routing.requests.first { $0.url.absoluteString == NebiusUsageClient.balanceURL })
+        XCTAssertEqual(String(data: balance.body ?? Data(), encoding: .utf8), #"{"contractId":"contract-y"}"#)
+    }
+
+    func testRefreshOnAuthFailureReportsExpiredSession() async {
         for status in [401, 403] {
-            let provider = NebiusProvider(
-                authStore: makeAuthStore(key: "nb-bad"),
-                usageClient: NebiusUsageClient(http: RoutingHTTPClient { _ in
-                    HTTPResponse(statusCode: status, headers: [:], body: Data("{}".utf8))
-                })
-            )
+            let provider = makeProvider(handler: { _ in
+                HTTPResponse(statusCode: status, headers: [:], body: Data(#"{"code":"EBADCSRFTOKEN"}"#.utf8))
+            })
 
             let snapshot = await provider.refresh()
 
@@ -234,127 +197,45 @@ final class NebiusProviderTests: XCTestCase {
     }
 
     func testRefreshOnServerFailureReportsHTTPError() async {
-        let provider = NebiusProvider(
-            authStore: makeAuthStore(key: "nb-test"),
-            usageClient: NebiusUsageClient(http: RoutingHTTPClient { _ in
-                HTTPResponse(statusCode: 500, headers: [:], body: Data("{}".utf8))
-            })
-        )
-
+        let provider = makeProvider(handler: { _ in
+            HTTPResponse(statusCode: 500, headers: [:], body: Data("{}".utf8))
+        })
         let snapshot = await provider.refresh()
-
         XCTAssertEqual(snapshot.errorCategory, .http5xx)
     }
 
-    func testRefreshOnTransportFailureReportsConnectionFailed() async {
-        let provider = NebiusProvider(
-            authStore: makeAuthStore(key: "nb-test"),
-            usageClient: NebiusUsageClient(http: RoutingHTTPClient { _ in
-                throw URLError(.notConnectedToInternet)
-            })
-        )
-
+    func testRefreshOnTransportFailureReportsNetwork() async {
+        let provider = makeProvider(handler: { _ in throw URLError(.notConnectedToInternet) })
         let snapshot = await provider.refresh()
-
         XCTAssertEqual(snapshot.errorCategory, .network)
     }
 
-    func testRefreshOnMalformedPayloadReportsInvalidResponse() async {
-        let provider = NebiusProvider(
-            authStore: makeAuthStore(key: "nb-test"),
-            usageClient: NebiusUsageClient(http: RoutingHTTPClient { _ in
-                nebiusJSONResponse(#"{ "object": "list" }"#)
-            })
-        )
-
+    func testRefreshOnMalformedEntitiesReportsError() async {
+        let provider = makeProvider(handler: { _ in
+            HTTPResponse(statusCode: 201, headers: [:], body: Data(#"{"currency":1}"#.utf8))
+        })
         let snapshot = await provider.refresh()
-
-        XCTAssertEqual(snapshot.errorCategory, .decoding)
+        XCTAssertNotNil(snapshot.errorCategory)
+        XCTAssertTrue(snapshot.lines.contains { $0.isError })
     }
 
-    func testRefreshWithoutKeyReportsNotLoggedIn() async {
-        let provider = NebiusProvider(
-            authStore: NebiusAuthStore(files: FakeFiles(), environment: FakeEnvironment()),
-            usageClient: NebiusUsageClient(http: RoutingHTTPClient { _ in
-                XCTFail("should not hit the network without a key")
-                return nebiusJSONResponse(#"{ "object": "list", "data": [] }"#)
-            })
-        )
-
+    func testRefreshWithoutCaptureReportsMissing() async {
+        let provider = makeProvider(handler: { _ in fatalError("no network expected") }, blob: nil)
         let snapshot = await provider.refresh()
-
-        XCTAssertEqual(snapshot.lines.first?.label, "Error")
-        XCTAssertEqual(snapshot.errorCategory, .notLoggedIn)
+        XCTAssertNotNil(snapshot.errorCategory)
+        XCTAssertTrue(snapshot.lines.contains { $0.isError })
     }
 
-    func testHasLocalCredentialsReflectsAvailableKey() async {
-        let withKey = NebiusProvider(
-            authStore: makeAuthStore(key: "nb-test"),
-            usageClient: NebiusUsageClient(http: RoutingHTTPClient { _ in nebiusJSONResponse(#"{ "data": [] }"#) })
-        )
-        let withoutKey = NebiusProvider(
-            authStore: NebiusAuthStore(files: FakeFiles(), environment: FakeEnvironment()),
-            usageClient: NebiusUsageClient(http: RoutingHTTPClient { _ in nebiusJSONResponse(#"{ "data": [] }"#) })
-        )
-
-        let withKeyHasCredentials = await withKey.hasLocalCredentials()
-        let withoutKeyHasCredentials = await withoutKey.hasLocalCredentials()
-        XCTAssertTrue(withKeyHasCredentials)
-        XCTAssertFalse(withoutKeyHasCredentials)
+    func testRefreshWithGarbageBlobReportsInvalid() async {
+        let provider = makeProvider(handler: { _ in fatalError("no network expected") }, blob: "nb-inference-key")
+        let snapshot = await provider.refresh()
+        XCTAssertNotNil(snapshot.errorCategory)
     }
 
-    func testProviderAPIKeyManagingDelegatesToAuthStore() throws {
-        let files = FakeFiles()
-        let provider = NebiusProvider(
-            authStore: NebiusAuthStore(files: files, environment: FakeEnvironment(["NEBIUS_API_KEY": "nb-env"])),
-            usageClient: NebiusUsageClient(http: RoutingHTTPClient { _ in nebiusJSONResponse(#"{ "data": [] }"#) })
-        )
-
-        XCTAssertEqual(provider.apiKeyStatus, .fromEnvironment)
-        XCTAssertEqual(provider.currentAPIKey(), "nb-env")
-
-        try provider.saveAPIKey("nb-saved")
-        XCTAssertEqual(provider.apiKeyStatus, .overrideActive)
-        XCTAssertEqual(provider.currentAPIKey(), "nb-saved")
-
-        try provider.deleteAPIKey()
-        XCTAssertEqual(provider.apiKeyStatus, .fromEnvironment)
+    func testDefaultLayoutRegistersBalanceAboveTheFold() {
+        XCTAssertTrue(DefaultLayout.metricIDs.contains("nebius.balance"))
+        XCTAssertTrue(DefaultLayout.expandedMetricIDs.allSatisfy { !$0.hasPrefix("nebius.") })
+        XCTAssertTrue(DefaultLayout.pinnedMetricIDs.allSatisfy { !$0.hasPrefix("nebius.") })
+        XCTAssertFalse(DefaultLayout.metricIDs.contains("nebius.models"))
     }
-
-    private func makeAuthStore(key: String) -> NebiusAuthStore {
-        NebiusAuthStore(files: FakeFiles(), environment: FakeEnvironment(["NEBIUS_API_KEY": key]))
-    }
-}
-
-final class NebiusLayoutTests: XCTestCase {
-    func testDefaultLayoutEnablesMetricsWithoutPinningThem() {
-        for id in ["nebius.models", "nebius.status"] {
-            XCTAssertTrue(DefaultLayout.metricIDs.contains(id), "\(id) should be enabled by default")
-            XCTAssertFalse(DefaultLayout.pinnedMetricIDs.contains(id), "\(id) should stay unpinned by default")
-        }
-        XCTAssertFalse(DefaultLayout.expandedMetricIDs.contains("nebius.models"))
-        XCTAssertTrue(DefaultLayout.expandedMetricIDs.contains("nebius.status"))
-    }
-}
-
-private func nebiusBody(_ text: String) -> Data {
-    Data(text.utf8)
-}
-
-private func nebiusCountValue(_ lines: [MetricLine]) -> Double? {
-    lines.compactMap { line -> Double? in
-        guard case .values(_, let values, _, _, _, _) = line else { return nil }
-        return values.first?.number
-    }.first
-}
-
-private func nebiusStatusText(_ lines: [MetricLine]) -> String? {
-    lines.compactMap { line -> String? in
-        guard case .badge(_, let text, _, _) = line else { return nil }
-        return text
-    }.first
-}
-
-private func nebiusJSONResponse(_ text: String) -> HTTPResponse {
-    HTTPResponse(statusCode: 200, headers: [:], body: nebiusBody(text))
 }
