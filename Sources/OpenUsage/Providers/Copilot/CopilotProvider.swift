@@ -41,11 +41,13 @@ final class CopilotProvider: ProviderRuntime {
             .percent(id: "copilot.premium", provider: provider, title: "Credits")
                 .exportingLimit("premiumCredits", unit: "credits", source: .progressOrValue(kind: .count)),
             .values(id: "copilot.extra", provider: provider, title: "Extra Usage", selection: .kind(.count))
-                .exportingLimit("extraUsage", unit: "count", source: .value(kind: .count)),
+                .exportingLimit("extraUsage", unit: "count", source: .value(kind: .count))
+                .alertingOnSpend(),
             .values(id: "copilot.orgCredits", provider: provider, title: "Org Credits", selection: .kind(.count))
                 .exportingLimit("orgCredits", unit: "credits", source: .value(kind: .count, label: "credits")),
             .values(id: "copilot.orgSpend", provider: provider, title: "Org Spend", selection: .kind(.dollars), valueWord: "spent")
-                .exportingLimit("orgSpend", unit: "usd", source: .value(kind: .dollars)),
+                .exportingLimit("orgSpend", unit: "usd", source: .value(kind: .dollars))
+                .alertingOnSpend(),
             .percent(id: "copilot.chat", provider: provider, title: "Chat")
                 .exportingLimit("chat", unit: "percent"),
             .percent(id: "copilot.completions", provider: provider, title: "Completions")

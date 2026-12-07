@@ -15,6 +15,7 @@ final class NotificationSettingsStore {
     private static let underTenKey = "openusage.notifications.underTenPercent"
     private static let healthyToCloseKey = "openusage.notifications.healthyToClose"
     private static let closeToRunningOutKey = "openusage.notifications.closeToRunningOut"
+    private static let spendStartedKey = "openusage.notifications.spendStarted"
 
     /// Alert the first time a metric drops under 10% remaining for the period.
     var underTenPercent: Bool {
@@ -31,11 +32,18 @@ final class NotificationSettingsStore {
         didSet { defaults.set(closeToRunningOut, forKey: Self.closeToRunningOutKey) }
     }
 
+    /// Alert when an overage metric (Copilot Org Spend / Extra Usage) crosses zero — the included
+    /// pool or allowance is used up and further usage bills.
+    var spendStarted: Bool {
+        didSet { defaults.set(spendStarted, forKey: Self.spendStartedKey) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.underTenPercent = defaults.bool(forKey: Self.underTenKey, default: false)
         self.healthyToClose = defaults.bool(forKey: Self.healthyToCloseKey, default: false)
         self.closeToRunningOut = defaults.bool(forKey: Self.closeToRunningOutKey, default: false)
+        self.spendStarted = defaults.bool(forKey: Self.spendStartedKey, default: false)
     }
 
     /// The per-milestone toggles as the pure logic consumes them.
@@ -43,19 +51,21 @@ final class NotificationSettingsStore {
         PaceNotificationToggles(
             underTenPercent: underTenPercent,
             healthyToClose: healthyToClose,
-            closeToRunningOut: closeToRunningOut
+            closeToRunningOut: closeToRunningOut,
+            spendStarted: spendStarted
         )
     }
 
     /// True when at least one trigger is on — used to decide whether to request authorization (when the
     /// first trigger is turned on) and whether the Settings permission notice should show. Turning all
     /// three off silences everything.
-    var anyEnabled: Bool { underTenPercent || healthyToClose || closeToRunningOut }
+    var anyEnabled: Bool { underTenPercent || healthyToClose || closeToRunningOut || spendStarted }
 
     /// Restores all three triggers to their default (off) — the Settings "Reset All Settings" path.
     func resetToDefaults() {
         underTenPercent = false
         healthyToClose = false
         closeToRunningOut = false
+        spendStarted = false
     }
 }

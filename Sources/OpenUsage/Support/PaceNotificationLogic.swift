@@ -9,6 +9,9 @@ enum PaceMilestone: String, CaseIterable, Hashable, Sendable {
     case healthyToClose
     /// Pace verdict worsened from close-to-limit (yellow) to running-out (red).
     case closeToRunningOut
+    /// An unbounded overage metric (Copilot Org Spend / Extra Usage) crossed from zero to positive —
+    /// the included pool or allowance is used up and further usage bills.
+    case spendStarted
 }
 
 extension PaceMilestone {
@@ -18,6 +21,7 @@ extension PaceMilestone {
         case .underTenPercent: return "Almost Out"
         case .healthyToClose: return "Cutting It Close"
         case .closeToRunningOut: return "Will Run Out"
+        case .spendStarted: return "Spend Started"
         }
     }
 
@@ -31,6 +35,7 @@ extension PaceMilestone {
         case .underTenPercent: return "Under 10% usage remaining for this window."
         case .healthyToClose: return "Projected to finish close to your limit."
         case .closeToRunningOut: return "Projected to finish before the limit resets."
+        case .spendStarted: return "The included quota or pool is used up — further usage is now billed."
         }
     }
 
@@ -40,6 +45,7 @@ extension PaceMilestone {
         case .underTenPercent: return "Alert when a limit drops below 10% remaining."
         case .healthyToClose: return "Alert when a limit is projected to finish with little left."
         case .closeToRunningOut: return "Alert when a limit is projected to finish before it resets."
+        case .spendStarted: return "Alert when usage starts billing beyond the included quota or pool."
         }
     }
 }
@@ -72,6 +78,9 @@ struct NotificationState: Equatable, Sendable {
     /// Whether the metric was under 10% remaining on the previous evaluation, so the crossing into
     /// under-10% is an edge (and a recovery above 10% re-arms it).
     var wasUnderTenPercent: Bool = false
+    /// Whether a spend-alerting metric was already positive on the previous evaluation, so the
+    /// zero-to-positive crossing is an edge (and a return to zero — the new billing month — re-arms it).
+    var wasSpendPositive: Bool = false
     /// True once the first real (non-untracked) observation has been recorded as the baseline. Until
     /// then, an already-bad metric at launch is recorded without firing; after, worsening edges fire.
     var primed: Bool = false
@@ -82,12 +91,14 @@ struct PaceNotificationToggles: Sendable {
     var underTenPercent: Bool
     var healthyToClose: Bool
     var closeToRunningOut: Bool
+    var spendStarted: Bool
 
     func isOn(_ milestone: PaceMilestone) -> Bool {
         switch milestone {
         case .underTenPercent: return underTenPercent
         case .healthyToClose: return healthyToClose
         case .closeToRunningOut: return closeToRunningOut
+        case .spendStarted: return spendStarted
         }
     }
 }
@@ -135,6 +146,9 @@ enum PaceNotificationLogic {
         /// (callers pass `WidgetData.remainingFraction`, not the display-mode-dependent `fraction`).
         fraction: Double,
         resetsAt: Date?,
+        /// The metric's current overage number (dollars or billed units) when its descriptor opts in to
+        /// spend alerts, nil otherwise — nil suppresses the Spend Started track entirely.
+        spendValue: Double? = nil,
         previous: NotificationState,
         toggles: PaceNotificationToggles
     ) -> Transition {
@@ -167,6 +181,7 @@ enum PaceNotificationLogic {
             next.primed = true
             next.previousBucket = currentBucket
             next.wasUnderTenPercent = fraction < 0.10
+            next.wasSpendPositive = (spendValue ?? 0) > 0
             next.firedMilestones = []
             return Transition(fire: [], newState: next)
         }
@@ -200,6 +215,24 @@ enum PaceNotificationLogic {
             // evaluation instead of the crossing being silently consumed.
             if currentSeverity <= previousSeverity || paceFired {
                 next.previousBucket = currentBucket
+            }
+        }
+
+        // Zero-to-positive spend edge, tracked independently of everything else. Only runs for metrics
+        // whose descriptor opted in (spendValue non-nil); the no-data skip above already covers gaps,
+        // and a return to zero — the new billing month zeroing the month-to-date total — re-arms it.
+        if let spendValue {
+            let positiveNow = spendValue > 0
+            let spendCrossed = positiveNow && !next.wasSpendPositive
+            var spendFired = false
+            if spendCrossed, maybeFire(.spendStarted, into: &fire, state: &next, toggles: toggles) {
+                spendFired = true
+            }
+            if !positiveNow {
+                next.firedMilestones.remove(.spendStarted)
+            }
+            if !spendCrossed || spendFired {
+                next.wasSpendPositive = positiveNow
             }
         }
 

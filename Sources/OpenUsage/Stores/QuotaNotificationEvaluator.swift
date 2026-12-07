@@ -16,6 +16,9 @@ final class QuotaNotificationEvaluator {
         let key: String
         let providerID: String
         let data: WidgetData
+        /// The overage number (dollars or billed units) when the descriptor opted in to spend alerts,
+        /// nil otherwise — the Spend Started track stays inert for nil.
+        let spendValue: Double?
     }
 
     private var notificationState: [String: NotificationState] = [:]
@@ -46,6 +49,7 @@ final class QuotaNotificationEvaluator {
                 state: state,
                 fraction: data.remainingFraction,
                 resetsAt: data.resetsAt,
+                spendValue: metric.spendValue,
                 previous: previous,
                 toggles: toggles
             )
@@ -60,19 +64,25 @@ final class QuotaNotificationEvaluator {
             var next = result.newState
             var paceDelivered = false
             var underDelivered = false
+            var spendDelivered = false
             for milestone in result.fire {
                 let delivered = await deliver(milestone, data: data, providerID: metric.providerID,
                                               providerName: providerName, post: post)
                 if delivered {
-                    if milestone == .underTenPercent { underDelivered = true } else { paceDelivered = true }
+                    if milestone == .underTenPercent { underDelivered = true }
+                    else if milestone == .spendStarted { spendDelivered = true }
+                    else { paceDelivered = true }
                     next.firedMilestones.insert(milestone)
                 }
             }
-            if result.fire.contains(where: { $0 != .underTenPercent }) && !paceDelivered {
+            if result.fire.contains(where: { $0 != .underTenPercent && $0 != .spendStarted }) && !paceDelivered {
                 next.previousBucket = previous.previousBucket
             }
             if result.fire.contains(.underTenPercent) && !underDelivered {
                 next.wasUnderTenPercent = previous.wasUnderTenPercent
+            }
+            if result.fire.contains(.spendStarted) && !spendDelivered {
+                next.wasSpendPositive = previous.wasSpendPositive
             }
             if !result.fire.isEmpty {
                 AppLog.debug(.notifications, "commit \(key): paceDelivered=\(paceDelivered) underTenDelivered=\(underDelivered) persistedBucket=\(Self.bucketDescription(next.previousBucket)) persistedWasUnderTen=\(next.wasUnderTenPercent) persistedFired=\(Self.milestoneDescription(next.firedMilestones))")

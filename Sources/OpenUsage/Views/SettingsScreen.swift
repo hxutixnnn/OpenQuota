@@ -298,6 +298,7 @@ struct SettingsScreen: View {
                 notifToggleRow(.underTenPercent, isOn: $notifications.underTenPercent)
                 notifToggleRow(.healthyToClose, isOn: $notifications.healthyToClose)
                 notifToggleRow(.closeToRunningOut, isOn: $notifications.closeToRunningOut)
+                notifToggleRow(.spendStarted, isOn: $notifications.spendStarted)
                 if needsAttention {
                     notificationsActionRow
                 }
