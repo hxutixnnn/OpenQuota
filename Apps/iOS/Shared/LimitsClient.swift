@@ -56,6 +56,35 @@ enum FetchRoute: String, Sendable {
     }
 }
 
+/// Why a `PUT /v1/layout` did not stick. `staleRevision` is the Mac's 409: the phone's snapshot is
+/// older than the Mac's layout, so the phone must refetch instead of retrying the same body.
+enum LayoutWriteError: Error, Equatable {
+    case unauthorized
+    case unreachable
+    case staleRevision
+    case rejected(String)
+    case invalidResponse
+
+    var message: String {
+        switch self {
+        case .unauthorized: "The token was rejected. Pair again."
+        case .unreachable: "Can't reach your Mac, so that change wasn't saved."
+        case .staleRevision: "The Mac changed; pulled the latest."
+        case .rejected(let reason): Self.rejection(reason)
+        case .invalidResponse: "Your Mac sent something unexpected."
+        }
+    }
+
+    private static func rejection(_ reason: String) -> String {
+        switch reason {
+        case "too_many_pins": "The Mac allows up to 2 stars per provider."
+        case "unknown_metric": "The Mac doesn't know one of those metrics."
+        case "unknown_setting": "The Mac rejected a display setting."
+        default: "The Mac refused that change (\(reason))."
+        }
+    }
+}
+
 /// A snapshot plus whether it came live from the Mac or from the on-device cache.
 struct LoadedSnapshot: Sendable {
     let snapshot: LimitsSnapshot
@@ -112,7 +141,58 @@ enum LimitsClient {
             throw LimitsError.invalidResponse
         }
         SharedStore.cache(data, route: route)
+        if let layout = snapshot.layout { SharedStore.cacheLayout(layout) }
         return LoadedSnapshot(snapshot: snapshot, fetchedAt: .now, route: route)
+    }
+
+    /// Sends the whole layout with the user's edit applied. The Mac owns the revision: a 409 means our
+    /// snapshot predates its layout and the caller must refetch rather than retry this body.
+    static func writeLayout(_ layout: LimitsLayout, pairing: Pairing) async throws -> LimitsLayout {
+        guard let url = pairing.layoutURL else { throw LayoutWriteError.invalidResponse }
+        guard let remote = pairing.remoteLayoutURL else {
+            return try await put(layout, to: url, token: pairing.token, timeout: 8)
+        }
+        do {
+            return try await put(layout, to: url, token: pairing.token, timeout: 3)
+        } catch LayoutWriteError.unreachable {
+            return try await put(layout, to: remote, token: pairing.token, timeout: 8)
+        }
+    }
+
+    private static func put(
+        _ layout: LimitsLayout, to url: URL, token: String, timeout: TimeInterval
+    ) async throws -> LimitsLayout {
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpMethod = "PUT"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(layout)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw LayoutWriteError.unreachable
+        }
+        guard let http = response as? HTTPURLResponse else { throw LayoutWriteError.invalidResponse }
+        switch http.statusCode {
+        case 200:
+            guard let updated = try? JSONDecoder().decode(LimitsLayout.self, from: data) else {
+                throw LayoutWriteError.invalidResponse
+            }
+            SharedStore.cacheLayout(updated)
+            return updated
+        case 401: throw LayoutWriteError.unauthorized
+        case 409: throw LayoutWriteError.staleRevision
+        case 422:
+            let code = (try? JSONDecoder().decode(WireError.self, from: data))?.error ?? "refused"
+            throw LayoutWriteError.rejected(code)
+        default: throw LayoutWriteError.invalidResponse
+        }
+    }
+
+    private struct WireError: Decodable {
+        let error: String
     }
 
     static func cached() -> LoadedSnapshot? {

@@ -103,6 +103,9 @@ final class LayoutStore {
     }
 
     let registry: WidgetRegistry
+    /// Bumped by every persisted layout change, on either surface. Publishes with the limits payload
+    /// so a paired phone can prove its snapshot is current before writing (see `LimitsLayout.revision`).
+    private(set) var layoutRevision: Int
     private let persistence: LayoutPersistence
     private let defaultMetricIDs: [String]
     private let defaultPinnedMetricIDs: [String]
@@ -123,6 +126,7 @@ final class LayoutStore {
         self.registry = registry
         let persistence = LayoutPersistence(defaults: defaults, storageKey: storageKey)
         self.persistence = persistence
+        self.layoutRevision = persistence.layoutRevision
         self.defaultMetricIDs = defaultMetricIDs
         self.defaultPinnedMetricIDs = defaultPinnedMetricIDs
         self.defaultExpandedMetricIDs = defaultExpandedMetricIDs
@@ -155,6 +159,13 @@ final class LayoutStore {
 
     func isProviderExpanded(_ providerID: String) -> Bool {
         expandedProviderIDs.contains(providerID)
+    }
+
+    /// Records that the layout changed. Called from every persist path and from the enablement
+    /// listener, so a phone holding an older snapshot is always told to refetch instead of writing.
+    func bumpLayoutRevision() {
+        layoutRevision += 1
+        persistence.saveLayoutRevision(layoutRevision)
     }
 
     @discardableResult
@@ -344,10 +355,12 @@ final class LayoutStore {
 
     func persistPins() {
         persistence.savePins(pinnedMetricIDs)
+        bumpLayoutRevision()
     }
 
     func persistExpanded() {
         persistence.saveExpandedMetrics(expandedMetricIDs)
+        bumpLayoutRevision()
     }
 
     func persistExpandOnEnable() {
@@ -356,6 +369,7 @@ final class LayoutStore {
 
     private func persistExpandedProviders() {
         persistence.saveExpandedProviders(expandedProviderIDs)
+        bumpLayoutRevision()
     }
 
     // MARK: - Mutations
@@ -453,14 +467,17 @@ final class LayoutStore {
 
     func persist() {
         persistence.savePlaced(placed)
+        bumpLayoutRevision()
     }
 
     func persistProviderOrder() {
         persistence.saveProviderOrder(providerOrder)
+        bumpLayoutRevision()
     }
 
     func persistMetricOrder() {
         persistence.saveMetricOrder(metricOrderByProvider)
+        bumpLayoutRevision()
     }
 
     private func persistSeededDefaults(_ ids: Set<String>) {

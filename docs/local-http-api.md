@@ -105,6 +105,40 @@ is still 0 because OpenCode reports whole percentages. Mistral `apiAllowance` an
 are `percent` meters over its monthly EUR allowances, with `windowSeconds` the exact calendar month
 ending at `resetsAt`.
 
+### Layout section
+
+`/v1/limits` also carries an optional top-level `layout` object — the dashboard as it is drawn, so a
+paired phone can mirror it instead of rebuilding it. It is omitted by the CLI and by older builds.
+
+```jsonc
+"layout": {
+  "revision": 12,
+  "settings": { "meterStyle": "remaining", "resetDisplay": "relative", "alwaysShowPacing": false },
+  "providers": [
+    {
+      "id": "mistral", "displayName": "Mistral", "enabled": true, "expanded": false,
+      "rows": [
+        {
+          "id": "mistral.apiAllowance", "title": "API Allowance",
+          "placement": "always", "pinned": false, "kind": "meter",
+          "fill": 0.38, "severity": "critical", "tick": 0.72,
+          "headline": "62% left", "warning": "Limit in 9d 22h", "warningFlame": true,
+          "trailing": "Resets in 24d 21h"
+        }
+      ]
+    }
+  ]
+}
+```
+
+`providers` is every provider the install knows, in dashboard order — enabling, disabling and
+reordering happens through it. `placement` is `always` (above the card's caret) or `onDemand` (behind
+it). `kind` is `meter`, `text` or `chart`; charts carry `points` and an optional `note`. The strings are
+finished display copy — `headline`, `warning`, `trailing`, `subtitle` — resolved by the Mac with the
+user's Used/Left, countdown/exact and always-show-pacing settings, so a client renders text rather than
+re-deriving pace. `fill` and `tick` are 0–1 fractions on the bar, already framed by the same settings.
+`revision` changes on every layout edit.
+
 ### Public resources
 
 | Provider | Resource keys |
@@ -122,8 +156,8 @@ ending at `resetsAt`.
 | OpenRouter | `credits`, `balance`, `keyLimit` |
 | Z.ai | `session`, `weekly`, `webSearches` |
 
-Charts, colors, subtitles, formatted badges, layout state, and historical spend periods stay out of this
-contract. Codex's combined Credits UI row becomes two scalar resources: `credits` and `creditValue`.
+Charts, colors, subtitles, formatted badges and historical spend periods stay out of the resource
+table; the `layout` section below carries the dashboard's rows and the copy they already render. Codex's combined Credits UI row becomes two scalar resources: `credits` and `creditValue`.
 Antigravity's `argonWeekly` reports the separate Gemini 4 Argon weekly quota when the account exposes
 it. It is omitted when unavailable, including on older endpoints and accounts without that quota.
 
@@ -196,9 +230,17 @@ The server only listens on the loopback interface (`127.0.0.1`), so it is not re
 ## Optional iPhone sharing
 
 **Share With iPhone** starts a separate listener on port **6737** and advertises it through Bonjour
-as `_openquota._tcp` with `v=1`. It accepts only `GET /v1/limits`, with the same JSON as the loopback
-endpoint, and requires `Authorization: Bearer <pairing token>`. Missing or incorrect tokens return
-**401**; other routes with a valid token return **404**. The loopback server on port 6736 is unchanged.
+as `_openquota._tcp` with `v=1`. It serves `GET /v1/limits` — the same JSON as the loopback endpoint,
+including `layout` — and accepts one write: `PUT /v1/layout`. Both require
+`Authorization: Bearer <pairing token>`; missing or incorrect tokens return **401**, and other routes
+with a valid token return **404**. The loopback server on port 6736 stays read-only.
+
+`PUT /v1/layout` takes the whole `layout` object back, with the edits applied. It is guarded by
+`revision`: a body whose `revision` does not match the live layout is refused with **409**
+`{"error":"stale_revision"}`, so a phone holding an overnight snapshot cannot overwrite newer Mac edits.
+A malformed body returns **400**; a third menu-bar pin or an unknown metric returns **422**. A
+successful write answers **200** with the layout as it now stands, and registers an undo step on the Mac,
+so ⌘Z still works after a change made from the phone.
 When the Mac has an active Tailscale IPv4 address, the pairing QR code and link include it as an
 optional fallback. The listener accepts IPv4 and IPv6, including connections to the Mac’s Tailscale
 address. All addresses use port 6737 and the same token. The service uses HTTP, so only

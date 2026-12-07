@@ -17,18 +17,18 @@ final class ScreenshotTests: XCTestCase {
     func testDashboard() {
         let app = launchPaired()
         save(shot("dashboard"))
-        app.staticTexts["Codex"].tap()
+        app.buttons["Show more"].firstMatch.tap()
         sleep(1)
-        save(shot("dashboard-collapsed"))
-        app.staticTexts["Codex"].tap()
+        save(shot("dashboard-expanded"))
+        app.buttons["Show less"].firstMatch.tap()
     }
 
     func testCustomizeAndShare() {
         let app = launchPaired()
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["Customize Panel"].waitForExistence(timeout: 5))
-        app.buttons["Customize Panel"].tap()
-        XCTAssertTrue(app.navigationBars["Customize Panel"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Customize"].waitForExistence(timeout: 5))
+        app.buttons["Customize"].tap()
+        XCTAssertTrue(app.navigationBars["Customize"].waitForExistence(timeout: 5))
         sleep(1)
         save(shot("customize-panel"))
         app.buttons["Done"].tap()
@@ -57,15 +57,14 @@ final class ScreenshotTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         if app.navigationBars["Pair With Mac"].waitForExistence(timeout: 3) {
-            let host = app.textFields["Host (my-mac.local)"]
-            host.tap()
-            host.typeText("127.0.0.1")
-            let token = app.secureTextFields["Token"]
-            token.tap()
-            token.typeText("test-token")
-            app.buttons["Pair"].tap()
+            let port = ProcessInfo.processInfo.environment["OPENQUOTA_STUB_PORT"] ?? "6738"
+            let token = ProcessInfo.processInfo.environment["OPENQUOTA_STUB_TOKEN"] ?? "test"
+            let link = app.textFields["openquota://pair?…"]
+            link.tap()
+            link.typeText("openquota://pair?host=127.0.0.1&port=\(port)&token=\(token)")
+            app.buttons["Pair With Link"].tap()
         }
-        XCTAssertTrue(app.staticTexts["Claude"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Abacus.AI"].waitForExistence(timeout: 20))
         return app
     }
 

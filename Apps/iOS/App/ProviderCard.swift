@@ -1,25 +1,26 @@
+import OpenQuotaCore
 import SwiftUI
 
+/// A provider section on the dashboard, mirroring the Mac popover: a header (mark, name, plan) above a
+/// grouped card of the Mac's rows, with the Always Visible rows always drawn and the On Demand rows
+/// behind a centered caret when the Mac's layout says they exist.
 struct ProviderCard: View {
-    let provider: ProviderRows
-    let isCollapsed: Bool
-    let toggle: () -> Void
+    let provider: LimitsLayout.Provider
+    let plan: String?
+    let stale: Bool
+    let onToggleExpanded: () -> Void
+
     @Environment(\.colorScheme) private var colorScheme
     @State private var shareImage: ShareImage?
     @State private var shareFailed = false
 
+    private var hasOnDemand: Bool { !provider.onDemand.isEmpty }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: RowMetrics.headerToCardSpacing) {
             header
-            if !isCollapsed {
-                QuotaRowList(rows: provider.rows, animated: true)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
+            card
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
-        .clipped()
         .sheet(item: $shareImage) { ActivityView(url: $0.url).presentationDetents([.medium, .large]) }
         .alert("Couldn't Create Image", isPresented: $shareFailed) {
             Button("OK", role: .cancel) {}
@@ -29,89 +30,99 @@ struct ProviderCard: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            ProviderIcon(id: provider.id, size: 22)
-            Text(provider.name).font(.headline).lineLimit(1)
-            if let plan = provider.plan { Text(plan).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
-            Spacer(minLength: 4)
-            if provider.stale { Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange) }
-            if isCollapsed, let primary = provider.primary { collapsedSummary(primary) }
-            Button("Share Card", systemImage: "camera", action: share)
-                .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+        HStack(spacing: 5) {
+            ProviderIcon(id: provider.id, size: 16)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(provider.displayName)
+                    .sectionHeaderFont()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if let plan, !plan.isEmpty {
+                    Text(plan)
+                        .planBadgeFont()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                if stale {
+                    Image(systemName: "clock.badge.exclamationmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityLabel("Outdated")
+                }
+            }
+            Spacer(minLength: 8)
+            Button {
+                share()
+            } label: {
+                Image(systemName: "camera")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: RowMetrics.touchTarget, height: RowMetrics.touchTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Share \(provider.displayName) Card")
         }
-        .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.snappy) { toggle() } }
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint(isCollapsed ? "Expands the card" : "Collapses the card")
+        .padding(.horizontal, 8)
+        // 44pt target, 20pt visual row: the extra hit area sits in the header/card gutter.
+        .padding(.vertical, -10)
     }
 
-    private func collapsedSummary(_ primary: QuotaRow) -> some View {
-        HStack(spacing: 3) {
-            if primary.isDepleted { Image(systemName: "flame.fill").font(.caption2) }
-            Text(primary.percentLeft.map { "\($0)% left" } ?? primary.headline).font(.subheadline.monospacedDigit()).lineLimit(1)
+    private var card: some View {
+        VStack(spacing: 0) {
+            MetricRows(rows: provider.alwaysVisible)
+            if hasOnDemand {
+                if provider.expanded {
+                    Divider()
+                        .padding(.horizontal, RowMetrics.rowHorizontalPadding)
+                        .padding(.vertical, 5)
+                    MetricRows(rows: provider.onDemand)
+                }
+                caret
+            }
         }
-        .foregroundStyle(primary.severity.color)
+        .padding(.vertical, RowMetrics.cardGutter)
+        .background(Theme.cardShape.fill(Theme.card))
+    }
+
+    private var caret: some View {
+        Button(action: onToggleExpanded) {
+            Image(systemName: provider.expanded ? "chevron.up" : "chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: RowMetrics.caretTouchHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // Keep the touch target while matching the Mac's compact caret row.
+        .padding(.vertical, -10)
+        .accessibilityLabel(provider.expanded ? "Show less" : "Show more")
     }
 
     private func share() {
-        if let image = ProviderShareRenderer.render(provider, scheme: colorScheme) { shareImage = image } else { shareFailed = true }
-    }
-}
-
-/// A provider's quota rows with hairline dividers, shared by the dashboard card and the shared image.
-struct QuotaRowList: View {
-    let rows: [QuotaRow]
-    var animated = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 { Divider() }
-                QuotaRowView(row: row, animated: animated)
-            }
+        if let image = ProviderShareRenderer.render(provider: provider, plan: plan, scheme: colorScheme) {
+            shareImage = image
+        } else {
+            shareFailed = true
         }
     }
 }
 
-struct QuotaRowView: View {
-    let row: QuotaRow
-    var animated = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var stacked: Bool { dynamicTypeSize.isAccessibilitySize }
+/// A run of rows in card order. Text rows pull up when the row above is also text, like the Mac's
+/// `condensedTextRowOffsets`; the rule never crosses the Always/On Demand divider because each run is
+/// its own `MetricRows`.
+struct MetricRows: View {
+    let rows: [LimitsLayout.Row]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            adaptive {
-                Text(row.title).font(.subheadline)
-                if !stacked { Spacer() }
-                headline
-            }
-            if row.fractionUsed != nil { QuotaBar(row: row, animated: animated) }
-            if let reset = row.resetText {
-                adaptive {
-                    Text(reset)
-                    if !stacked { Spacer() }
-                    if let clock = row.resetClock { Text(clock).monospacedDigit() }
-                }
-                .font(.caption).foregroundStyle(.secondary)
-            }
+        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            MetricRowView(row: row, condensedTop: isCondensed(index))
         }
     }
 
-    private var headline: some View {
-        HStack(spacing: 4) {
-            if row.isDepleted { Image(systemName: "flame.fill").font(.caption) }
-            Text(row.headline).font(.subheadline.monospacedDigit())
-        }
-        .foregroundStyle(row.isDepleted ? AnyShapeStyle(row.severity.color) : AnyShapeStyle(.secondary))
-    }
-
-    private func adaptive<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
-        return layout { content() }
+    private func isCondensed(_ index: Int) -> Bool {
+        guard index > 0 else { return false }
+        return rows[index].kind == .text && rows[index - 1].kind == .text
     }
 }

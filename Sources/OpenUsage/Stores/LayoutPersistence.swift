@@ -30,6 +30,11 @@ final class LayoutPersistence {
     func loadExpandedProviders() -> [String]? { defaults.stringArray(forKey: keys.expandedProviders) }
     func loadMenuBarStyle() -> MenuBarStyle { defaults.enumValue(forKey: keys.menuBarStyle, default: .text) }
 
+    /// Monotonic counter behind `LimitsLayout.revision`: it lets a paired phone prove its snapshot is
+    /// still current before it writes, so an overnight-stale phone can't undo newer Mac edits.
+    var layoutRevision: Int { defaults.integer(forKey: keys.layoutRevision) }
+    func saveLayoutRevision(_ value: Int) { defaults.set(value, forKey: keys.layoutRevision) }
+
     func savePlaced(_ value: [PlacedWidget]) { encode(value, forKey: keys.placed) }
     func saveProviderOrder(_ value: [String]) { encode(value, forKey: keys.providerOrder) }
     func saveMetricOrder(_ value: [String: [String]]) { encode(value, forKey: keys.metricOrder) }
@@ -82,6 +87,7 @@ final class LayoutPersistence {
         let expandOnEnable: String
         let expandedProviders: String
         let menuBarStyle: String
+        let layoutRevision: String
 
         init(storageKey: String) {
             placed = storageKey
@@ -93,6 +99,7 @@ final class LayoutPersistence {
             expandOnEnable = "\(storageKey).expandOnEnable"
             expandedProviders = "\(storageKey).expandedProviders"
             menuBarStyle = "\(storageKey).menuBarStyle"
+            layoutRevision = "\(storageKey).layoutRevision"
         }
     }
 }

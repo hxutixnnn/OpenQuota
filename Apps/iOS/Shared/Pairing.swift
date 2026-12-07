@@ -9,27 +9,14 @@ struct Pairing: Codable, Equatable, Sendable {
     var token: String
     var remoteHost: String?
 
-    var limitsURL: URL? {
-        var components = URLComponents()
-        components.scheme = "http"
-        components.host = host
-        components.port = port
-        components.path = "/v1/limits"
-        return components.url
-    }
+    var limitsURL: URL? { url(path: "/v1/limits") }
 
-    /// The Tailscale fallback URL: `host`, `host:port` or a full `http(s)://` address.
-    var remoteLimitsURL: URL? {
-        guard let remote = remoteHost?.trimmingCharacters(in: .whitespacesAndNewlines), !remote.isEmpty else { return nil }
-        let hasScheme = remote.lowercased().hasPrefix("http://") || remote.lowercased().hasPrefix("https://")
-        guard var components = URLComponents(string: hasScheme ? remote : "http://\(remote)"),
-              components.host?.isEmpty == false else { return nil }
-        if !hasScheme && components.port == nil { components.port = port }
-        components.path = "/v1/limits"
-        components.query = nil
-        components.fragment = nil
-        return components.url
-    }
+    /// The one write route: the phone sends the whole `LimitsLayout` back with its edits applied.
+    var layoutURL: URL? { url(path: "/v1/layout") }
+
+    /// The Tailscale fallback URLs: `host`, `host:port` or a full `http(s)://` address.
+    var remoteLimitsURL: URL? { remoteURL(path: "/v1/limits") }
+    var remoteLayoutURL: URL? { remoteURL(path: "/v1/layout") }
 
     init(host: String, port: Int = Pairing.defaultPort, token: String, remoteHost: String? = nil) {
         self.host = host
@@ -50,5 +37,26 @@ struct Pairing: Codable, Equatable, Sendable {
         let port = items.first(where: { $0.name == "port" })?.value.flatMap(Int.init) ?? Self.defaultPort
         let remote = items.first(where: { $0.name == "remote" })?.value
         self.init(host: host, port: port, token: token, remoteHost: remote)
+    }
+
+    private func url(path: String) -> URL? {
+        var components = URLComponents()
+        components.scheme = "http"
+        components.host = host
+        components.port = port
+        components.path = path
+        return components.url
+    }
+
+    private func remoteURL(path: String) -> URL? {
+        guard let remote = remoteHost?.trimmingCharacters(in: .whitespacesAndNewlines), !remote.isEmpty else { return nil }
+        let hasScheme = remote.lowercased().hasPrefix("http://") || remote.lowercased().hasPrefix("https://")
+        guard var components = URLComponents(string: hasScheme ? remote : "http://\(remote)"),
+              components.host?.isEmpty == false else { return nil }
+        if !hasScheme && components.port == nil { components.port = port }
+        components.path = path
+        components.query = nil
+        components.fragment = nil
+        return components.url
     }
 }

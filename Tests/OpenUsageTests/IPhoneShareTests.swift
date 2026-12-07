@@ -34,7 +34,13 @@ final class IPhoneShareTests: XCTestCase {
             generatedAt: Date(timeIntervalSince1970: 1_700_000_000)
         )
         func respond(_ request: String, _ headers: String = "") -> LocalUsageAPI.Response {
-            IPhoneLimitsServer.respond(head: "\(request) HTTP/1.1\r\n\(headers)", token: token) { state }
+            IPhoneLimitsServer.respond(
+                head: "\(request) HTTP/1.1\r\n\(headers)",
+                body: Data(),
+                token: token,
+                state: { state },
+                applyLayout: { _ in .init(status: 422, body: nil) }
+            )
         }
 
         XCTAssertEqual(respond("GET /v1/limits").status, 401)
@@ -45,15 +51,20 @@ final class IPhoneShareTests: XCTestCase {
         for request in ["GET /v1/usage", "GET /v1/limits/codex", "POST /v1/limits", "OPTIONS /v1/limits"] {
             XCTAssertEqual(respond(request, auth).status, 404)
         }
+        // The one write route exists only behind the token, and an empty body is a bad request.
+        XCTAssertEqual(respond("PUT /v1/layout").status, 401)
+        XCTAssertEqual(respond("PUT /v1/layout", auth).status, 400)
         let loopback = LocalUsageAPI.respond(method: "GET", path: "/v1/limits", state: state)
         XCTAssertEqual(respond("GET /v1/limits", auth), loopback)
     }
 
     func testListenerAcceptsRequestsOnBothIPFamilies() async throws {
         let token = try IPhoneShareToken.generate()
-        let server = IPhoneLimitsServer(port: 0, advertise: false) {
-            .init(enabledOrderedIDs: [], knownIDs: [], snapshots: [:])
-        }
+        let server = IPhoneLimitsServer(
+            port: 0, advertise: false,
+            state: { .init(enabledOrderedIDs: [], knownIDs: [], snapshots: [:]) },
+            applyLayout: { _ in .init(status: 422, body: nil) }
+        )
         defer { server.stop() }
         let ready = expectation(description: "Listener ready")
         server.start(token: token) { state in
@@ -75,9 +86,11 @@ final class IPhoneShareTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "IPhoneShareTests.\(UUID().uuidString)"))
         var savedToken: String?
         var remoteHost: String? = "100.81.220.45"
-        let server = IPhoneLimitsServer(port: 0, advertise: false) {
-            .init(enabledOrderedIDs: [], knownIDs: [], snapshots: [:])
-        }
+        let server = IPhoneLimitsServer(
+            port: 0, advertise: false,
+            state: { .init(enabledOrderedIDs: [], knownIDs: [], snapshots: [:]) },
+            applyLayout: { _ in .init(status: 422, body: nil) }
+        )
         let store = IPhoneShareStore(
             defaults: defaults, server: server,
             loadToken: { savedToken }, saveToken: { savedToken = $0 }, hostname: { "test-mac.local" },

@@ -1,3 +1,4 @@
+import OpenQuotaCore
 import SwiftUI
 import UIKit
 
@@ -6,14 +7,19 @@ struct ShareImage: Identifiable {
     let url: URL
 }
 
-/// Renders a provider card as a credential-free PNG for the share sheet.
+/// Renders a provider card as a credential-free PNG for the share sheet. The card is the dashboard's
+/// own anatomy, fed by the Mac's layout rows, so an export cannot drift from what's on screen.
 @MainActor
 enum ProviderShareRenderer {
-    static func render(_ provider: ProviderRows, scheme: ColorScheme) -> ShareImage? {
-        let renderer = ImageRenderer(content: ProviderShareCard(provider: provider, scheme: scheme).frame(width: 360))
+    static func render(
+        provider: LimitsLayout.Provider, plan: String?, scheme: ColorScheme
+    ) -> ShareImage? {
+        let renderer = ImageRenderer(
+            content: ProviderShareCard(provider: provider, plan: plan, scheme: scheme).frame(width: 360)
+        )
         renderer.scale = 3
         guard let data = renderer.uiImage?.pngData() else { return nil }
-        let name = provider.name.replacingOccurrences(of: " ", with: "-")
+        let name = provider.displayName.replacingOccurrences(of: " ", with: "-")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenQuota-\(name).png")
         do { try data.write(to: url) } catch { return nil }
         return ShareImage(url: url)
@@ -21,27 +27,45 @@ enum ProviderShareRenderer {
 }
 
 struct ProviderShareCard: View {
-    let provider: ProviderRows
+    let provider: LimitsLayout.Provider
+    let plan: String?
     let scheme: ColorScheme
 
+    private var dark: Bool { scheme == .dark }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                ProviderIcon(id: provider.id, size: 24)
-                Text(provider.name).font(.headline)
-                if let plan = provider.plan { Text(plan).font(.subheadline).foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: RowMetrics.headerToCardSpacing) {
+            HStack(spacing: 5) {
+                ProviderIcon(id: provider.id, size: 16)
+                Text(provider.displayName).sectionHeaderFont().lineLimit(1)
+                if let plan, !plan.isEmpty {
+                    Text(plan).planBadgeFont().foregroundStyle(.secondary).lineLimit(1)
+                }
             }
-            QuotaRowList(rows: provider.rows)
+            VStack(spacing: 0) {
+                MetricRows(rows: provider.alwaysVisible)
+                if provider.expanded, !provider.onDemand.isEmpty {
+                    Divider()
+                        .padding(.horizontal, RowMetrics.rowHorizontalPadding)
+                        .padding(.vertical, 5)
+                    MetricRows(rows: provider.onDemand)
+                }
+            }
+            .padding(.vertical, RowMetrics.cardGutter)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.cardCornerRadius, style: .continuous)
+                    .fill(dark ? Color(white: 0.17) : Color(white: 0.96))
+            )
             HStack(spacing: 5) {
                 ProviderIcon(id: "openquota", size: 12)
-                Text("OpenQuota").font(.caption2.weight(.medium))
+                Text("OpenQuota").font(.system(size: 11, weight: .medium))
             }
             .foregroundStyle(.tertiary)
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(20)
-        .background(scheme == .dark ? Color(white: 0.11) : Color.white)
-        .foregroundStyle(scheme == .dark ? Color.white : Color.black)
+        .background(dark ? Color(white: 0.11) : Color.white)
+        .foregroundStyle(dark ? Color.white : Color.black)
         .environment(\.colorScheme, scheme)
     }
 }

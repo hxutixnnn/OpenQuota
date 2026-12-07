@@ -22,7 +22,10 @@ struct ProviderQuery: EntityQuery {
     }
 
     func suggestedEntities() async throws -> [ProviderEntity] {
-        (LimitsClient.cached()?.snapshot.providerRows ?? []).map { ProviderEntity(id: $0.id, name: $0.name) }
+        guard let cached = LimitsClient.cached() else { return [] }
+        let layout = cached.snapshot.layout ?? SharedStore.cachedLayout
+        return cached.snapshot.widgetProviders(layout: layout)
+            .map { ProviderEntity(id: $0.id, name: $0.name) }
     }
 }
 
@@ -76,9 +79,12 @@ struct QuotaProvider: AppIntentTimelineProvider {
     }
 
     private func entry(for configuration: SelectProviderIntent, loaded: LoadedSnapshot?, error: LimitsError?) -> QuotaEntry {
-        let all = loaded?.snapshot.providerRows ?? []
+        // Widgets follow the Mac's provider order and enabled set. The separately cached layout covers
+        // the case where the snapshot predates the last phone edit and the widget is offline.
+        let layout = loaded?.snapshot.layout ?? SharedStore.cachedLayout
+        let all = loaded?.snapshot.widgetProviders(layout: layout) ?? []
         let chosen = all.first { $0.id == configuration.provider?.id }
-        return QuotaEntry(date: .now, provider: chosen, providers: ProviderLayout.stored.visible(all), loaded: loaded, error: error)
+        return QuotaEntry(date: .now, provider: chosen, providers: all, loaded: loaded, error: error)
     }
 }
 

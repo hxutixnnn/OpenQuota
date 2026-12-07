@@ -1,15 +1,18 @@
 import Foundation
+import OpenQuotaCore
 
-/// Pairing and the last good snapshot, shared between the app and the widget through an App Group.
+/// Pairing, the last good snapshot and the last published layout, shared between the app and the
+/// widget through an App Group.
+///
+/// The layout is cached on its own next to the snapshot: a phone edit returns a fresh layout without a
+/// new snapshot, and the widget must be able to order providers from it while offline.
 enum SharedStore {
     static let groupID = "group.com.hxutixnnn.openquota"
     private static let pairingKey = "pairing"
     private static let snapshotKey = "snapshot"
     private static let fetchedAtKey = "fetchedAt"
     private static let routeKey = "lastLiveRoute"
-    private static let orderKey = "providerOrder"
-    private static let hiddenKey = "hiddenProviders"
-    private static let collapsedKey = "collapsedProviders"
+    private static let layoutKey = "layout"
 
     // UserDefaults is thread-safe; the suite is only nil when the entitlement is missing.
     nonisolated(unsafe) private static let defaults = UserDefaults(suiteName: groupID) ?? .standard
@@ -39,24 +42,20 @@ enum SharedStore {
         defaults.set(route.rawValue, forKey: routeKey)
     }
 
-    static var providerOrder: [String] {
-        get { defaults.stringArray(forKey: orderKey) ?? [] }
-        set { defaults.set(newValue, forKey: orderKey) }
+    /// The last layout the Mac published or accepted, so an offline render and the widgets keep the
+    /// Mac's order, enabled set, placement and expanded state.
+    static var cachedLayout: LimitsLayout? {
+        defaults.data(forKey: layoutKey).flatMap { try? JSONDecoder().decode(LimitsLayout.self, from: $0) }
     }
 
-    static var hiddenProviders: Set<String> {
-        get { Set(defaults.stringArray(forKey: hiddenKey) ?? []) }
-        set { defaults.set(newValue.sorted(), forKey: hiddenKey) }
-    }
-
-    static var collapsedProviders: Set<String> {
-        get { Set(defaults.stringArray(forKey: collapsedKey) ?? []) }
-        set { defaults.set(newValue.sorted(), forKey: collapsedKey) }
+    static func cacheLayout(_ layout: LimitsLayout) {
+        defaults.set(try? JSONEncoder().encode(layout), forKey: layoutKey)
     }
 
     static func clearSnapshot() {
         defaults.removeObject(forKey: snapshotKey)
         defaults.removeObject(forKey: fetchedAtKey)
         defaults.removeObject(forKey: routeKey)
+        defaults.removeObject(forKey: layoutKey)
     }
 }

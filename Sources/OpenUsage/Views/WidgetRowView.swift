@@ -131,42 +131,35 @@ struct WidgetRowView: View {
     /// blue cases are plain text.
     @ViewBuilder
     private func warning(_ state: WidgetData.MeterState) -> some View {
-        switch state {
-        case .spent:
-            flameWarning(text: "Limit reached", state: state, accessibility: "Limit reached")
-        case .runningOut(let eta, _):
-            // `eta == nil` is the float-edge case: the flame stands alone (the projection lives in
-            // the tooltip), rather than printing a misleading time. A shown time reads "Limit in 3h
-            // 45m" (or the exact "Limit today at …"), carrying its own verb and following the global
-            // countdown/exact mode, so — exactly like the reset label — clicking it flips that mode
-            // (lifted reorder previews pass no toggle and render it inert).
-            flameWarning(text: eta, state: state,
-                         accessibility: eta ?? "Will reach limit",
-                         action: eta == nil ? nil : onToggleResetDisplay)
-        case .closeToLimit(let spare, _):
+        // The copy itself resolves on `MeterState` so the published phone payload prints the same
+        // words; this view only decides whether it wears the flame and where the click goes.
+        let copy = state.warning(alwaysShowPacing: data.alwaysShowPacing)
+        if copy.flame {
+            // Only the run-out time is a countdown/exact toggle; "Limit reached" and the flame-only
+            // float edge stay inert, like the reset label does on a lifted reorder preview.
+            let action: (() -> Void)? = {
+                if case .runningOut(let eta, _) = state, eta != nil { return onToggleResetDisplay }
+                return nil
+            }()
+            flameWarning(text: copy.text, state: state,
+                         accessibility: copy.text ?? "Will reach limit",
+                         action: action)
+        } else if let text = copy.text {
             Spacer(minLength: 8)
-            Text(spare)
+            Text(text)
                 .font(supportingFont)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .hoverTooltip(state.tooltip)
-        case .healthy where data.alwaysShowPacing:
-            // "Always show pacing" surfaces the projection on the otherwise-silent on-track row: the
-            // same quiet secondary note as the amber case, but the cushion ("~33% left at reset")
-            // rather than the spare. No flame (blue isn't a warning) and no hover tooltip — the copy
-            // already *is* the projection the amber case hides in its tooltip.
-            if let projection = state.tooltip {
-                Spacer(minLength: 8)
-                Text(projection)
-                    .font(supportingFont)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
-        case .noData, .healthy, .level:
-            EmptyView()
+                // The amber copy hides its projection in the tooltip; the blue always-show-pacing
+                // note already *is* that projection, so it carries none.
+                .hoverTooltip(warningTooltip(state))
         }
+    }
+
+    private func warningTooltip(_ state: WidgetData.MeterState) -> String? {
+        if case .closeToLimit = state { return state.tooltip }
+        return nil
     }
 
     /// Flame icon + optional label text, carrying the state's projection tooltip — shared by the
