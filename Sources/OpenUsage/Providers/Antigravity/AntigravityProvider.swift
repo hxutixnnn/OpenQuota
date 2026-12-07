@@ -54,10 +54,6 @@ final class AntigravityProvider: ProviderRuntime {
                 .exportingLimit("nonGeminiSession", unit: "percent"),
             .percent(id: AntigravityMetric.claudeWeeklyID, provider: provider, title: AntigravityMetric.claudeWeeklyLabel)
                 .exportingLimit("nonGeminiWeekly", unit: "percent"),
-            .percent(id: AntigravityMetric.promptCreditsID, provider: provider, title: AntigravityMetric.promptCreditsLabel)
-                .exportingLimit("promptCredits", unit: "percent"),
-            .percent(id: AntigravityMetric.flowCreditsID, provider: provider, title: AntigravityMetric.flowCreditsLabel)
-                .exportingLimit("flowCredits", unit: "percent"),
             .usageTrend(provider: provider)
                 .exportingHistory(
                     scope: .machineLocal,
@@ -184,13 +180,11 @@ final class AntigravityProvider: ProviderRuntime {
                         // The plan and the credit balances come from an independent GetUserStatus
                         // call; the summary never gates on it — a failed lookup just leaves them out.
                         var plan: String?
-                        var creditLines: [MetricLine] = []
                         if let status = await usageClient.callLS(scheme: endpoint.scheme, port: endpoint.port, csrf: discovered.csrf, method: "GetUserStatus"),
                            (200..<300).contains(status.statusCode) {
                             plan = AntigravityUsageMapper.parseUserStatus(status.body)?.plan
-                            creditLines = AntigravityUsageMapper.parseCredits(status.body)
                         }
-                        return StrategyResult(plan: plan, lines: lines + creditLines)
+                        return StrategyResult(plan: plan, lines: lines)
                     }
                     // 2xx but not a summary payload — the parser warned; fall to the legacy flow.
                 } else if summary.statusCode != 404 {
@@ -207,8 +201,7 @@ final class AntigravityProvider: ProviderRuntime {
             }
 
             if let parsed = AntigravityUsageMapper.parseUserStatus(response.body) {
-                var lines = AntigravityUsageMapper.buildLines(parsed.configs)
-                lines += AntigravityUsageMapper.parseCredits(response.body)
+                let lines = AntigravityUsageMapper.buildLines(parsed.configs)
                 if !lines.isEmpty { return StrategyResult(plan: parsed.plan, lines: lines) }
             }
 
