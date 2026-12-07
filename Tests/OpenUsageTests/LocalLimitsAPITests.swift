@@ -367,6 +367,8 @@ final class LocalLimitsAPITests: XCTestCase {
             "openrouter": ["credits", "balance", "keyLimit"],
             "qoder": ["planCredits", "packCredits"],
             "mistral": ["apiAllowance", "vibeStudioAllowance"],
+            "nebius": [],
+            "typesafe": [],
             "zai": ["session", "weekly", "webSearches"]
         ]
 
