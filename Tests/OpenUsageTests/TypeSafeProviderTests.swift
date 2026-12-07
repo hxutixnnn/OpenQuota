@@ -7,6 +7,7 @@ private let typeSafeBareCookies = "session=abc; session_id=sid; organization_id=
 final class TypeSafeAuthStoreTests: XCTestCase {
     func testLoadsConfigBeforeEnvironment() {
         let store = TypeSafeAuthStore(
+            cookieStore: ChromiumCookieStore(profileOverride: []),
             files: FakeFiles([TypeSafeAuthStore.configPaths[0]: #"{"apiKey":"ts-file"}"#]),
             environment: FakeEnvironment(["TYPESAFE_CONSOLE_SESSION": "ts-env"])
         )
@@ -14,13 +15,14 @@ final class TypeSafeAuthStoreTests: XCTestCase {
     }
 
     func testFallsBackToEnvironment() {
-        let store = TypeSafeAuthStore(files: FakeFiles(), environment: FakeEnvironment(["TYPESAFE_CONSOLE_SESSION": "ts-env"]))
+        let store = TypeSafeAuthStore(cookieStore: ChromiumCookieStore(profileOverride: []), files: FakeFiles(), environment: FakeEnvironment(["TYPESAFE_CONSOLE_SESSION": "ts-env"]))
         XCTAssertEqual(store.currentAPIKey(), "ts-env")
     }
 
     func testLoadSessionParsesCurlCapture() {
         let blob = typeSafeCapture.replacingOccurrences(of: "\"", with: "\\\"")
         let store = TypeSafeAuthStore(
+            cookieStore: ChromiumCookieStore(profileOverride: []),
             files: FakeFiles([TypeSafeAuthStore.configPaths[0]: "{\"apiKey\":\"\(blob)\"}"]),
             environment: FakeEnvironment()
         )
@@ -34,6 +36,7 @@ final class TypeSafeAuthStoreTests: XCTestCase {
         // TypeSafe needs nothing beyond the cookie header, so a bare cookie paste is complete.
         let blob = typeSafeBareCookies.replacingOccurrences(of: "\"", with: "\\\"")
         let store = TypeSafeAuthStore(
+            cookieStore: ChromiumCookieStore(profileOverride: []),
             files: FakeFiles([TypeSafeAuthStore.configPaths[0]: "{\"apiKey\":\"\(blob)\"}"]),
             environment: FakeEnvironment()
         )
@@ -44,13 +47,14 @@ final class TypeSafeAuthStoreTests: XCTestCase {
     }
 
     func testLoadSessionNoneWhenNoBlob() {
-        let store = TypeSafeAuthStore(files: FakeFiles(), environment: FakeEnvironment())
+        let store = TypeSafeAuthStore(cookieStore: ChromiumCookieStore(profileOverride: []), files: FakeFiles(), environment: FakeEnvironment())
         XCTAssertEqual(store.loadSession(), .none)
         XCTAssertFalse(store.hasCaptureMaterial())
     }
 
     func testLoadSessionInvalidWhenBlobUnparsable() {
         let store = TypeSafeAuthStore(
+            cookieStore: ChromiumCookieStore(profileOverride: []),
             files: FakeFiles([TypeSafeAuthStore.configPaths[0]: #"{"apiKey":"tskf-inference-key"}"#]),
             environment: FakeEnvironment()
         )
@@ -60,7 +64,7 @@ final class TypeSafeAuthStoreTests: XCTestCase {
 
     func testSaveWritesTrimmedJSONConfigFile() throws {
         let files = FakeFiles()
-        let store = TypeSafeAuthStore(files: files, environment: FakeEnvironment())
+        let store = TypeSafeAuthStore(cookieStore: ChromiumCookieStore(profileOverride: []), files: files, environment: FakeEnvironment())
         try store.saveAPIKey("  ts-new  ")
         XCTAssertEqual(files.files[TypeSafeAuthStore.configPaths[0]], #"{"apiKey":"ts-new"}"#)
     }
@@ -70,7 +74,7 @@ final class TypeSafeAuthStoreTests: XCTestCase {
             TypeSafeAuthStore.configPaths[0]: #"{"apiKey":"ts-primary"}"#,
             TypeSafeAuthStore.configPaths[1]: "ts-alt"
         ])
-        let store = TypeSafeAuthStore(files: files, environment: FakeEnvironment())
+        let store = TypeSafeAuthStore(cookieStore: ChromiumCookieStore(profileOverride: []), files: files, environment: FakeEnvironment())
         try store.deleteAPIKey()
         for path in TypeSafeAuthStore.configPaths { XCTAssertNil(files.files[path], path) }
     }
@@ -111,7 +115,7 @@ final class TypeSafeProviderTests: XCTestCase {
             files[TypeSafeAuthStore.configPaths[0]] = "{\"apiKey\":\"\(blob.replacingOccurrences(of: "\"", with: "\\\""))\"}"
         }
         return TypeSafeProvider(
-            authStore: TypeSafeAuthStore(files: FakeFiles(files), environment: FakeEnvironment()),
+            authStore: TypeSafeAuthStore(cookieStore: ChromiumCookieStore(profileOverride: []), files: FakeFiles(files), environment: FakeEnvironment()),
             usageClient: TypeSafeUsageClient(http: RoutingHTTPClient(handler: handler)),
             now: { Date(timeIntervalSince1970: 1_800_000_000) }
         )
@@ -122,6 +126,8 @@ final class TypeSafeProviderTests: XCTestCase {
             XCTAssertEqual(request.method, "GET")
             XCTAssertEqual(request.url.absoluteString, TypeSafeUsageClient.balanceURL)
             XCTAssertEqual(request.headers["Cookie"], "session=abc; session_id=sid")
+            XCTAssertEqual(request.headers["Origin"], "https://console.typesafe.ai")
+            XCTAssertEqual(request.headers["Referer"], "https://console.typesafe.ai/")
             XCTAssertNil(request.headers["X-CSRF-Token"])
             return HTTPResponse(statusCode: 200, headers: [:], body: Data(#"{"balanceCents":499}"#.utf8))
         })

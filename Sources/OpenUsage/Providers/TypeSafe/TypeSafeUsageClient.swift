@@ -24,7 +24,11 @@ struct TypeSafeUsageClient: Sendable {
             url: url,
             headers: [
                 "Accept": "application/json",
-                "Cookie": session.cookieHeader
+                "Cookie": session.cookieHeader,
+                // The console API refuses cross-origin-shaped calls (403 'Cross-origin request
+                // refused') — the browser always sends these, so the client must too.
+                "Origin": "https://console.typesafe.ai",
+                "Referer": "https://console.typesafe.ai/"
             ],
             timeout: 15
         ))

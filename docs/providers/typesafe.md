@@ -15,35 +15,27 @@ Balance stays visible on the provider card and is not pinned to the menu bar by 
 
 TypeSafe does not expose a public billing or balance endpoint for API keys — the inference API
 (`api.typesafe.ai`) only serves model inference. The balance lives behind the console's
-session-authenticated API, so OpenQuota uses the same session your browser uses. You capture it once
-and paste it:
+session-authenticated API, so OpenQuota uses the same session your browser uses — automatically, in
+most setups:
 
-1. Open [console.typesafe.ai](https://console.typesafe.ai) and sign in.
-2. Open the browser's developer tools (⌥⌘I) and switch to the **Network** tab.
-3. Reload the page so the console calls its API.
-4. Find any request to `console.typesafe.ai/api/…` (for example `api/billing/balance`), right-click
-   it, and choose **Copy → Copy as cURL**.
-5. In OpenQuota, open **Customize → TypeSafe → Console Session**, paste, and Save. The capture is
-   stored at `~/.config/openquota/typesafe.json` and picked up on the next refresh.
+1. **Browser session (automatic).** Sign in to [console.typesafe.ai](https://console.typesafe.ai)
+   in a Chromium browser on this Mac (Chrome, Arc, Brave, Edge, and similar). OpenQuota finds the
+   session cookies in the browser's cookie store and decrypts them with the browser's *Safe
+   Storage* key — the same pattern it uses for Claude Desktop. macOS asks for access to that
+   Keychain item once; choose **Always Allow** and later refreshes are silent. TypeSafe needs
+   nothing but the cookies, so the session is fully automatic. The cookies include the organization
+   selection, so the balance tracks the organization active in that browser.
 
-The paste must carry the `cookie` header — every console API request sends it. A paste of just the
-cookie header's value (`session=…; session_id=…`) also works, because TypeSafe needs nothing else.
-The cookies include the organization selection, so the balance tracks the organization that was
-active when you copied the request. You can also provide the capture directly:
+2. **Pasted capture (fallback).** For browsers OpenQuota can't read (Safari, Firefox) or headless
+   setups: copy any `console.typesafe.ai/api/…` request as cURL from the Network tab and paste it
+   under **Customize → TypeSafe → Console Session**. The paste must carry the `cookie` header — a
+   paste of just the cookie header's value (`session=…; session_id=…`) also works. You can also
+   drop the capture in `~/.config/openquota/typesafe.json` (`{ "apiKey": "curl …" }`) or export it
+   as `TYPESAFE_CONSOLE_SESSION`.
 
-1. **Config file:** `~/.config/openquota/typesafe.json`:
-
-   ```json
-   { "apiKey": "curl 'https://console.typesafe.ai/api/billing/balance' -H 'cookie: …'" }
-   ```
-
-   The `apiKey` field holds the pasted capture verbatim; OpenQuota parses the cookie header out of
-   it. A plain-text file containing just the capture, or `~/.config/typesafe/key.json`, also work.
-
-2. **Environment variable:** set `TYPESAFE_CONSOLE_SESSION` in your shell profile.
-
-A capture saved through the app overrides an environment capture. Removing the saved capture falls
-back to the environment one, or to none.
+The browser session wins when both exist, because it refreshes itself every time you sign in again
+while a paste only goes stale. If you deny the Keychain prompt, OpenQuota falls back to a paste when
+one is saved, and otherwise explains what it needs.
 
 ## When the session expires
 
