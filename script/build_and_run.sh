@@ -29,7 +29,12 @@ MIN_SYSTEM_VERSION="15.0"
 # only APP_BUILD to YYYY.M.D.N while APP_VERSION stays at three parts.
 APP_VERSION="2026.12.7"
 APP_BUILD="2026.12.7.5"
-APP_VERSION_SUFFIX="${APP_VERSION_SUFFIX--dev}"   # empty for a release build
+# The suffix follows the bundle id, not an extra manual flag: dev-id builds are marked -dev, builds
+# under the real id are releases and carry none. APP_VERSION_SUFFIX still overrides when set.
+case "$BUNDLE_ID" in
+  *.dev) APP_VERSION_SUFFIX="${APP_VERSION_SUFFIX--dev}" ;;
+  *)     APP_VERSION_SUFFIX="${APP_VERSION_SUFFIX-}" ;;
+esac
 
 # Sparkle update feed. The public key verifies the appcast's EdDSA signatures; its private half lives
 # only in the maintainer's Keychain (see script/update_appcast.sh). The dev bundle id stays feedless on
