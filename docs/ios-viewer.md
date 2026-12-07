@@ -16,14 +16,32 @@ so the app and widgets read the same data. The widget fetches live when WidgetKi
 (every ~15 minutes) and falls back to the cached snapshot, marked with a `wifi.slash` icon, when the Mac is
 unreachable. The token is stored in plain App Group defaults and sent over plain HTTP on the local network.
 
-## Dashboard and widgets
+## Dashboard
+
+The phone draws the Mac's dashboard, not a second version of it: same provider order, same Always Visible
+rows, same caret with the On Demand rows behind it, same meter bars and even-pace ticks, same wording
+("62% left", "~86% left at reset", "Resets in 24d 14h"). The Mac resolves the pace verdict and the copy;
+the phone renders it, so the two screens can't disagree about a number.
 
 - The header shows how the data arrived: `Wi-Fi · Live`, `Tailscale · Live`, or `Offline · 12m ago` for the saved copy, plus how many providers are active or depleted.
 - A quota at 0% left turns red with a flame, so it never looks blank.
-- Tap a provider's header to collapse it; the collapsed card still shows its tightest quota. The camera button turns a card into a picture (no tokens or account details) you can share or save.
-- **Customize Panel** (the menu at the top right) reorders providers and hides the ones you don't want. The widgets follow the same order and list.
+- Tap a card's caret to open its On Demand rows (Usage Trend, spend history, balances) exactly as the Mac does; the camera button turns a card into a picture (no tokens or account details) you can share or save.
 - The refresh button on a home-screen widget fetches fresh data.
 - Provider icons are generated from the Mac app's icons: run `script/ios_sync_icons.sh` after they change (the install script does it for you).
+
+## Customize from either device
+
+**Customize** on the phone edits the Mac's layout, and the Mac's Customize edits the phone's: one
+arrangement, synced both ways. Turn a provider off on either side and it stops being fetched; drag to
+reorder; in a provider's detail, drag a metric across the Always Visible / On Demand divider; star up to
+two metrics per provider for the menu bar. The three display settings — Used/Left, countdown or exact
+reset time, and always-show-pacing — are the same settings, so flipping one changes both screens.
+
+Each edit is saved to the Mac immediately. If the Mac's layout changed since the phone last fetched it,
+the write is refused rather than overwriting the newer arrangement: the phone pulls the current layout and
+says so. A change made on the phone is one ⌘Z step away on the Mac.
+
+Provider API keys, panel transparency, launch at login, updates and iCloud sync stay Mac-only.
 
 ## Away from home (Tailscale)
 

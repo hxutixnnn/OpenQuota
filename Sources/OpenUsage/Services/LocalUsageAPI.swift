@@ -20,6 +20,9 @@ enum LocalUsageAPI {
         var limitDescriptors: [String: [WidgetDescriptor]] = [:]
         var errors: [String: String] = [:]
         var generatedAt = Date()
+        /// Dashboard layout + row copy, published with `/v1/limits` so a paired phone can mirror the
+        /// Mac exactly and write back against a known revision. Nil when the caller has no layout.
+        var layout: LimitsLayout? = nil
 
         /// Every known card the request token names — an exact card id, or a family id naming all of
         /// that family's cards. Pure string matching, deliberately: the answer never depends on which
@@ -81,6 +84,32 @@ enum LocalUsageAPI {
     }
 
     static let busy = error(503, "server_busy")
+
+    /// `PUT /v1/layout` — the one write route, served only by the token-protected iPhone server.
+    /// The phone sends the whole `LimitsLayout` it decoded, with its edits applied; `apply` validates
+    /// the revision and mutates the live stores. The reply is the layout as it now stands, so the phone
+    /// never has to guess what the Mac did with the write.
+    @MainActor
+    static func respondLayoutWrite(
+        body: Data,
+        apply: (LimitsLayout) -> Response
+    ) -> Response {
+        let write: LimitsLayout
+        do {
+            write = try JSONDecoder().decode(LimitsLayout.self, from: body)
+        } catch {
+            return Self.error(400, "invalid_layout")
+        }
+        return apply(write)
+    }
+
+    static func layoutResponse(_ layout: LimitsLayout) -> Response {
+        Response(status: 200, body: try? JSONEncoder().encode(layout))
+    }
+
+    static func layoutError(_ status: Int, _ code: String) -> Response {
+        Self.error(status, code)
+    }
 
     private static func limits(providerIDs: [String], state: State) -> Response {
         do {

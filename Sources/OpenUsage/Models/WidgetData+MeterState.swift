@@ -1,4 +1,14 @@
 extension WidgetData {
+    /// The row's warning slot, resolved from the meter state in one place so the Mac view and the
+    /// published phone payload can never print different copy. `text == nil` with `flame == true` is
+    /// the float edge where the run-out time is unknowable: the flame shows alone.
+    struct MeterWarning: Hashable {
+        var text: String?
+        var flame: Bool
+
+        static let none = MeterWarning(text: nil, flame: false)
+    }
+
     /// Severity bands for the meter fill color (see `MeterState.severity`).
     enum MeterSeverity: Hashable {
         case normal, warning, critical
@@ -70,5 +80,24 @@ extension WidgetData {
             }
         }
 
+    }
+}
+
+extension WidgetData.MeterState {
+    /// The single escalating warning slot's copy, switching exhaustively over the state so the copy
+    /// can never contradict the bar. Blue surfaces its projection only when "always show pacing" is on.
+    func warning(alwaysShowPacing: Bool) -> WidgetData.MeterWarning {
+        switch self {
+        case .spent:
+            return .init(text: "Limit reached", flame: true)
+        case .runningOut(let eta, _):
+            return .init(text: eta, flame: true)
+        case .closeToLimit(let spare, _):
+            return .init(text: spare, flame: false)
+        case .healthy:
+            return alwaysShowPacing ? .init(text: tooltip, flame: false) : .none
+        case .noData, .level:
+            return .none
+        }
     }
 }

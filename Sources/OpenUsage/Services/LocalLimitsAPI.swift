@@ -18,7 +18,10 @@ enum LocalLimitsAPI {
         let errors = providerIDs.compactMap { providerID in
             state.errors[providerID].map { LimitsSnapshot.ProviderError(providerID: providerID, message: $0) }
         }
-        return try LimitsSnapshot(generatedAt: state.generatedAt, providers: providers, errors: errors).encode()
+        return try LimitsSnapshot(
+            generatedAt: state.generatedAt, providers: providers,
+            errors: errors, layout: state.layout
+        ).encode()
     }
 }
 

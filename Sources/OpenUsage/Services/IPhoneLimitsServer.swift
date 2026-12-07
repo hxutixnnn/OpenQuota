@@ -7,6 +7,8 @@ final class IPhoneLimitsServer: NSObject, @preconcurrency NetServiceDelegate {
     nonisolated static let port: UInt16 = 6737
     private static let serviceType = "_openquota._tcp."
     private static let headLimit = 8192
+    /// Layout writes carry the whole layout back; a few providers of rows stay well under this.
+    private static let bodyLimit = 65_536
     private static let maxConnections = 16
     private static let idleTimeout: DispatchTimeInterval = .seconds(5)
     private static let headTerminator = Data("\r\n\r\n".utf8)
@@ -19,6 +21,7 @@ final class IPhoneLimitsServer: NSObject, @preconcurrency NetServiceDelegate {
 
     private let queue = DispatchQueue.main
     private let state: @MainActor () -> LocalUsageAPI.State
+    private let applyLayout: @MainActor (LimitsLayout) -> LocalUsageAPI.Response
     private let requestedPort: UInt16
     private let advertise: Bool
     private var listener: DispatchSourceRead?
@@ -30,10 +33,16 @@ final class IPhoneLimitsServer: NSObject, @preconcurrency NetServiceDelegate {
     private var token: String?
     private(set) var boundPort: UInt16?
 
-    init(port: UInt16 = port, advertise: Bool = true, state: @escaping @MainActor () -> LocalUsageAPI.State) {
+    init(
+        port: UInt16 = port,
+        advertise: Bool = true,
+        state: @escaping @MainActor () -> LocalUsageAPI.State,
+        applyLayout: @escaping @MainActor (LimitsLayout) -> LocalUsageAPI.Response
+    ) {
         requestedPort = port
         self.advertise = advertise
         self.state = state
+        self.applyLayout = applyLayout
     }
 
     isolated deinit {
@@ -169,28 +178,59 @@ final class IPhoneLimitsServer: NSObject, @preconcurrency NetServiceDelegate {
 
     private func receive(from fd: Int32) {
         guard let client = clients[fd], let token else { return }
-        var chunk = Data(count: Self.headLimit - client.head.count)
+        let remaining = client.headText == nil ? Self.headLimit - client.head.count : Self.bodyLimit - client.body.count
+        guard remaining > 0 else { return closeClient(fd) }
+        var chunk = Data(count: remaining)
         let count = chunk.withUnsafeMutableBytes { Darwin.recv(fd, $0.baseAddress, $0.count, 0) }
         if count <= 0 {
             if count == 0 || (errno != EAGAIN && errno != EINTR) { closeClient(fd) }
             return
         }
         client.resetTimeout()
-        client.head.append(chunk.prefix(count))
-        if let end = client.head.range(of: Self.headTerminator) {
-            let head = String(decoding: client.head[..<end.lowerBound], as: UTF8.self)
-            client.response = Self.httpBytes(Self.respond(head: head, token: token, state: state))
-            let write = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: queue)
-            client.write = write
-            client.track(write)
-            write.setEventHandler { [weak self] in
-                MainActor.assumeIsolated { self?.send(to: fd) }
+        let bytes = chunk.prefix(count)
+
+        if client.headText == nil {
+            client.head.append(bytes)
+            guard let end = client.head.range(of: Self.headTerminator) else {
+                if client.head.count == Self.headLimit { closeClient(fd) }
+                return
             }
-            client.read.cancel()
-            write.activate()
-        } else if client.head.count == Self.headLimit {
-            closeClient(fd)
+            let head = String(decoding: client.head[..<end.lowerBound], as: UTF8.self)
+            client.headText = head
+            // Only a PUT carries a body; anything else is answered as soon as its head arrives.
+            let expectsBody = LocalUsageServer.parseRequestLine(head).method == "PUT"
+            client.expectedBody = expectsBody ? Self.contentLength(in: head) : 0
+            client.body = Data(client.head[end.upperBound...])
+            client.head = Data()
+            if client.body.count > Self.bodyLimit { return closeClient(fd) }
+        } else {
+            client.body.append(bytes)
+            if client.body.count > Self.bodyLimit { return closeClient(fd) }
         }
+
+        guard let head = client.headText, client.body.count >= (client.expectedBody ?? 0) else { return }
+        client.response = Self.httpBytes(
+            Self.respond(head: head, body: client.body, token: token, state: state, applyLayout: applyLayout)
+        )
+        let write = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: queue)
+        client.write = write
+        client.track(write)
+        write.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.send(to: fd) }
+        }
+        client.read.cancel()
+        write.activate()
+    }
+
+    /// The request's declared body length, clamped to the route's cap. A missing or malformed value
+    /// means no body: the layout route then answers 400 instead of hanging.
+    private static func contentLength(in head: String) -> Int {
+        for line in head.components(separatedBy: "\r\n").dropFirst() {
+            guard let colon = line.firstIndex(of: ":"),
+                  line[..<colon].caseInsensitiveCompare("Content-Length") == .orderedSame else { continue }
+            return min(max(0, Int(line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)) ?? 0), bodyLimit)
+        }
+        return 0
     }
 
     private func send(to fd: Int32) {
@@ -225,6 +265,9 @@ final class IPhoneLimitsServer: NSObject, @preconcurrency NetServiceDelegate {
         let sources = DispatchGroup()
         var write: DispatchSourceWrite?
         var head = Data()
+        var headText: String?
+        var body = Data()
+        var expectedBody: Int?
         var response = Data()
         var sent = 0
 
@@ -310,7 +353,13 @@ final class IPhoneLimitsServer: NSObject, @preconcurrency NetServiceDelegate {
         ])
     }
 
-    static func respond(head: String, token: String, state: () -> LocalUsageAPI.State) -> LocalUsageAPI.Response {
+    static func respond(
+        head: String,
+        body: Data,
+        token: String,
+        state: () -> LocalUsageAPI.State,
+        applyLayout: (LimitsLayout) -> LocalUsageAPI.Response
+    ) -> LocalUsageAPI.Response {
         let lines = head.components(separatedBy: "\r\n")
         let auth = lines.dropFirst().compactMap { line -> Substring? in
             guard let colon = line.firstIndex(of: ":"),
@@ -321,10 +370,14 @@ final class IPhoneLimitsServer: NSObject, @preconcurrency NetServiceDelegate {
             return .init(status: 401, body: Data(#"{"error":"unauthorized"}"#.utf8))
         }
         let request = LocalUsageServer.parseRequestLine(head)
-        guard request.method == "GET", request.path == "/v1/limits" else {
+        switch (request.method, request.path) {
+        case ("GET", "/v1/limits"):
+            return LocalUsageAPI.respond(method: request.method, path: request.path, state: state())
+        case ("PUT", "/v1/layout"):
+            return LocalUsageAPI.respondLayoutWrite(body: body, apply: applyLayout)
+        default:
             return .init(status: 404, body: Data(#"{"error":"not_found"}"#.utf8))
         }
-        return LocalUsageAPI.respond(method: request.method, path: request.path, state: state())
     }
 
     private static func matches(_ value: Substring, token: String) -> Bool {
@@ -338,8 +391,12 @@ final class IPhoneLimitsServer: NSObject, @preconcurrency NetServiceDelegate {
     private static func httpBytes(_ response: LocalUsageAPI.Response) -> Data {
         let reason: String = switch response.status {
         case 200: "OK"
+        case 400: "Bad Request"
         case 401: "Unauthorized"
         case 404: "Not Found"
+        case 405: "Method Not Allowed"
+        case 409: "Conflict"
+        case 422: "Unprocessable Entity"
         default: "Internal Server Error"
         }
         let body = response.body ?? Data()

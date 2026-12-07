@@ -100,9 +100,11 @@ final class AppContainer {
         // Re-enabling a provider should fetch it promptly, so clear any leftover failure backoff before
         // the enablement wake refreshes. `weak` breaks the cycle (dataStore already captures enablement).
         enablement.onProviderEnabled = { [weak dataStore] id in dataStore?.clearFailureBackoff(for: id) }
-        enablement.onChange = { [weak dataStore, weak iCloudSync] in
+        enablement.onChange = { [weak dataStore, weak iCloudSync, weak layout] in
             dataStore?.providerEnablementDidChange()
             iCloudSync?.scheduleWrite()
+            // Turning a provider off is a layout change a paired phone must see before it writes.
+            layout?.bumpLayoutRevision()
         }
         // Fresh installs start with nothing on; the welcome screen turns on the user's picks. No-op on
         // every later launch.
@@ -190,11 +192,19 @@ final class AppContainer {
                 knownIDs: Set(registry.providers.map(\.id)),
                 snapshots: dataStore.snapshots,
                 limitDescriptors: registry.limitDescriptorsByProvider,
-                errors: dataStore.providerErrors
+                errors: dataStore.providerErrors,
+                layout: LocalLayoutAPI.layout(store: layout, data: dataStore)
             )
         }
+        let applyLayout: @MainActor (LimitsLayout) -> LocalUsageAPI.Response = { [layout, enablement, dataStore] write in
+            switch LayoutSync.apply(write, layout: layout, data: dataStore, enablement: enablement) {
+            case .applied(let updated): return LocalUsageAPI.layoutResponse(updated)
+            case .stale: return LocalUsageAPI.layoutError(409, "stale_revision")
+            case .invalid(let reason): return LocalUsageAPI.layoutError(422, reason)
+            }
+        }
         self.localAPI = LocalUsageServer(state: localState)
-        self.iPhoneShare = IPhoneShareStore(server: IPhoneLimitsServer(state: localState))
+        self.iPhoneShare = IPhoneShareStore(server: IPhoneLimitsServer(state: localState, applyLayout: applyLayout))
         localAPI.start()
         // Become the notification-center delegate so banners show while frontmost — a menu-bar accessory
         // effectively always is. Notification authorization is requested the first time a trigger is

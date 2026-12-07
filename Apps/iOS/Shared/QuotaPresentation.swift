@@ -15,9 +15,17 @@ enum QuotaSeverity {
 
     var color: Color {
         switch self {
-        case .normal: Color(red: 0.26, green: 0.55, blue: 0.93)
-        case .warning: Color(red: 0.96, green: 0.62, blue: 0.13)
-        case .critical: Color(red: 0.93, green: 0.33, blue: 0.31)
+        case .normal: Color(uiColor: .systemBlue)
+        case .warning: Color(uiColor: .systemYellow)
+        case .critical: Color(uiColor: .systemRed)
+        }
+    }
+
+    var wireName: String {
+        switch self {
+        case .normal: "normal"
+        case .warning: "warning"
+        case .critical: "critical"
         }
     }
 }
@@ -113,10 +121,11 @@ struct ProviderRows: Identifiable {
 }
 
 extension LimitsSnapshot {
-    /// Claude, Codex, Cursor first, then everything else alphabetically (same order as the Mac app).
+    /// Resource-derived rows for the widgets and the layout-less fallback. The dashboard never uses
+    /// this ordering: the Mac's `layout` decides provider order, visibility and the Always/On Demand
+    /// split. This is alphabetical only so the fallback is deterministic.
     var providerRows: [ProviderRows] {
-        let pinned = ["claude", "codex", "cursor"]
-        return providers.map { id, provider in
+        providers.map { id, provider in
             let rows = provider.resources
                 .sorted { lhs, rhs in
                     let (l, r) = (lhs.value.windowSeconds ?? .infinity, rhs.value.windowSeconds ?? .infinity)
@@ -125,15 +134,7 @@ extension LimitsSnapshot {
                 .map { QuotaRow(key: $0.key, resource: $0.value) }
             return ProviderRows(id: id, name: provider.displayName, plan: provider.plan, stale: provider.stale, rows: rows)
         }
-        .sorted { lhs, rhs in
-            let (l, r) = (pinned.firstIndex(of: lhs.id), pinned.firstIndex(of: rhs.id))
-            switch (l, r) {
-            case let (l?, r?): return l < r
-            case (_?, nil): return true
-            case (nil, _?): return false
-            default: return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-            }
-        }
+        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 }
 

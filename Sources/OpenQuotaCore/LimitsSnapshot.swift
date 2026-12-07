@@ -8,12 +8,18 @@ public struct LimitsSnapshot: Sendable {
     public let generatedAt: Date
     public let providers: [String: Provider]
     public let errors: [ProviderError]
+    /// Present when the publisher can describe the dashboard layout. Older Macs omit it.
+    public let layout: LimitsLayout?
 
-    package init(generatedAt: Date, providers: [String: Provider], errors: [ProviderError]) {
+    package init(
+        generatedAt: Date, providers: [String: Provider], errors: [ProviderError],
+        layout: LimitsLayout? = nil
+    ) {
         schema = Self.currentSchema
         self.generatedAt = generatedAt
         self.providers = providers
         self.errors = errors
+        self.layout = layout
     }
 
     /// Reads the same fractional-second ISO 8601 timestamps that the Mac publishes.
@@ -33,7 +39,10 @@ public struct LimitsSnapshot: Sendable {
                 codingPath: [WireSnapshot.CodingKeys.schema], debugDescription: "Unsupported limits schema"
             ))
         }
-        return Self(generatedAt: snapshot.generatedAt, providers: snapshot.providers, errors: snapshot.errors)
+        return Self(
+            generatedAt: snapshot.generatedAt, providers: snapshot.providers,
+            errors: snapshot.errors, layout: snapshot.layout
+        )
     }
 
     package func encode() throws -> Data {
@@ -44,7 +53,8 @@ public struct LimitsSnapshot: Sendable {
             try container.encode(OpenUsageISO8601.string(from: date))
         }
         return try encoder.encode(WireSnapshot(
-            schema: schema, generatedAt: generatedAt, providers: providers, errors: errors
+            schema: schema, generatedAt: generatedAt, providers: providers,
+            errors: errors, layout: layout
         ))
     }
 
@@ -53,9 +63,10 @@ public struct LimitsSnapshot: Sendable {
         let generatedAt: Date
         let providers: [String: Provider]
         let errors: [ProviderError]
+        let layout: LimitsLayout?
 
         enum CodingKeys: String, CodingKey {
-            case schema, generatedAt, providers, errors
+            case schema, generatedAt, providers, errors, layout
         }
     }
 
