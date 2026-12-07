@@ -300,8 +300,10 @@ final class TypeSafeProviderTests: XCTestCase {
             usageClient: TypeSafeUsageClient(http: RoutingHTTPClient { _ in typesafeJSONResponse(#"{ "models": [] }"#) })
         )
 
-        XCTAssertTrue(await withKey.hasLocalCredentials())
-        XCTAssertFalse(await withoutKey.hasLocalCredentials())
+        let withKeyHasCredentials = await withKey.hasLocalCredentials()
+        let withoutKeyHasCredentials = await withoutKey.hasLocalCredentials()
+        XCTAssertTrue(withKeyHasCredentials)
+        XCTAssertFalse(withoutKeyHasCredentials)
     }
 
     func testProviderAPIKeyManagingDelegatesToAuthStore() throws {

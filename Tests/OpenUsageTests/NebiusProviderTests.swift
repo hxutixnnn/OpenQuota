@@ -297,8 +297,10 @@ final class NebiusProviderTests: XCTestCase {
             usageClient: NebiusUsageClient(http: RoutingHTTPClient { _ in nebiusJSONResponse(#"{ "data": [] }"#) })
         )
 
-        XCTAssertTrue(await withKey.hasLocalCredentials())
-        XCTAssertFalse(await withoutKey.hasLocalCredentials())
+        let withKeyHasCredentials = await withKey.hasLocalCredentials()
+        let withoutKeyHasCredentials = await withoutKey.hasLocalCredentials()
+        XCTAssertTrue(withKeyHasCredentials)
+        XCTAssertFalse(withoutKeyHasCredentials)
     }
 
     func testProviderAPIKeyManagingDelegatesToAuthStore() throws {
