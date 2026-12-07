@@ -210,7 +210,7 @@ extension NebiusAuthError: CategorizedError {
     var errorCategory: ErrorCategory {
         switch self {
         case .missingCapture: .notLoggedIn
-        case .invalidCapture, .sessionExpired: .authInvalid
+        case .invalidCapture, .sessionExpired, .browserPermissionRequired: .authInvalid
         case .saveFailed, .deleteFailed: .other
         }
     }
@@ -230,7 +230,7 @@ extension TypeSafeAuthError: CategorizedError {
     var errorCategory: ErrorCategory {
         switch self {
         case .missingCapture: .notLoggedIn
-        case .invalidCapture, .sessionExpired: .authInvalid
+        case .invalidCapture, .sessionExpired, .browserPermissionRequired: .authInvalid
         case .saveFailed, .deleteFailed: .other
         }
     }

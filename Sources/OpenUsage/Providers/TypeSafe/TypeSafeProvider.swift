@@ -46,6 +46,8 @@ final class TypeSafeProvider: ProviderRuntime {
             return ProviderSnapshot.error(provider: provider, error: TypeSafeAuthError.missingCapture)
         case .invalid:
             return ProviderSnapshot.error(provider: provider, error: TypeSafeAuthError.invalidCapture)
+        case .browserPermissionRequired:
+            return ProviderSnapshot.error(provider: provider, error: TypeSafeAuthError.browserPermissionRequired)
         case .session(let resolved):
             session = resolved
         }

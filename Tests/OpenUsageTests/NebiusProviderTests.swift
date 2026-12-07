@@ -1,3 +1,5 @@
+import CommonCrypto
+import CryptoKit
 import XCTest
 @testable import OpenUsage
 
@@ -7,6 +9,7 @@ final class NebiusAuthStoreTests: XCTestCase {
     func testLoadsConfigBeforeEnvironment() {
         let primary = NebiusAuthStore.configPaths[0]
         let store = NebiusAuthStore(
+            cookieStore: ChromiumCookieStore(profileOverride: []),
             files: FakeFiles([primary: #"{"apiKey":"nb-file"}"#]),
             environment: FakeEnvironment(["NEBIUS_CONSOLE_SESSION": "nb-env"])
         )
@@ -14,12 +17,13 @@ final class NebiusAuthStoreTests: XCTestCase {
     }
 
     func testFallsBackToEnvironment() {
-        let store = NebiusAuthStore(files: FakeFiles(), environment: FakeEnvironment(["NEBIUS_CONSOLE_SESSION": "nb-env"]))
+        let store = NebiusAuthStore(cookieStore: ChromiumCookieStore(profileOverride: []), files: FakeFiles(), environment: FakeEnvironment(["NEBIUS_CONSOLE_SESSION": "nb-env"]))
         XCTAssertEqual(store.currentAPIKey(), "nb-env")
     }
 
     func testLoadSessionParsesCompleteCapture() {
         let store = NebiusAuthStore(
+            cookieStore: ChromiumCookieStore(profileOverride: []),
             files: FakeFiles([NebiusAuthStore.configPaths[0]: #"{"apiKey":"\#(nebiusCapture.replacingOccurrences(of: "\"", with: "\\\""))"}"#]),
             environment: FakeEnvironment()
         )
@@ -32,13 +36,14 @@ final class NebiusAuthStoreTests: XCTestCase {
     }
 
     func testLoadSessionNoneWhenNoBlob() {
-        let store = NebiusAuthStore(files: FakeFiles(), environment: FakeEnvironment())
+        let store = NebiusAuthStore(cookieStore: ChromiumCookieStore(profileOverride: []), files: FakeFiles(), environment: FakeEnvironment())
         XCTAssertEqual(store.loadSession(), .none)
         XCTAssertFalse(store.hasCaptureMaterial())
     }
 
     func testLoadSessionInvalidWhenBlobUnparsable() {
         let store = NebiusAuthStore(
+            cookieStore: ChromiumCookieStore(profileOverride: []),
             files: FakeFiles([NebiusAuthStore.configPaths[0]: #"{"apiKey":"nb-inference-key"}"#]),
             environment: FakeEnvironment()
         )
@@ -49,6 +54,7 @@ final class NebiusAuthStoreTests: XCTestCase {
     func testLoadSessionInvalidWhenBareCookiesLackCSRFAndTenant() {
         // Bare cookies parse as a capture but Nebius needs the CSRF token and tenant id too.
         let store = NebiusAuthStore(
+            cookieStore: ChromiumCookieStore(profileOverride: []),
             files: FakeFiles([NebiusAuthStore.configPaths[0]: #"{"apiKey":"sess=abc; other=1"}"#]),
             environment: FakeEnvironment()
         )
@@ -57,7 +63,7 @@ final class NebiusAuthStoreTests: XCTestCase {
 
     func testSaveWritesTrimmedJSONConfigFile() throws {
         let files = FakeFiles()
-        let store = NebiusAuthStore(files: files, environment: FakeEnvironment())
+        let store = NebiusAuthStore(cookieStore: ChromiumCookieStore(profileOverride: []), files: files, environment: FakeEnvironment())
         try store.saveAPIKey("  nb-new  ")
         XCTAssertEqual(files.files[NebiusAuthStore.configPaths[0]], #"{"apiKey":"nb-new"}"#)
     }
@@ -67,7 +73,7 @@ final class NebiusAuthStoreTests: XCTestCase {
             NebiusAuthStore.configPaths[0]: #"{"apiKey":"nb-primary"}"#,
             NebiusAuthStore.configPaths[1]: "nb-alt"
         ])
-        let store = NebiusAuthStore(files: files, environment: FakeEnvironment())
+        let store = NebiusAuthStore(cookieStore: ChromiumCookieStore(profileOverride: []), files: files, environment: FakeEnvironment())
         try store.deleteAPIKey()
         for path in NebiusAuthStore.configPaths { XCTAssertNil(files.files[path], path) }
     }
@@ -124,7 +130,7 @@ final class NebiusProviderTests: XCTestCase {
             files[NebiusAuthStore.configPaths[0]] = #"{"apiKey":"\#(blob.replacingOccurrences(of: "\"", with: "\\\""))"}"#
         }
         return NebiusProvider(
-            authStore: NebiusAuthStore(files: FakeFiles(files), environment: FakeEnvironment()),
+            authStore: NebiusAuthStore(cookieStore: ChromiumCookieStore(profileOverride: []), files: FakeFiles(files), environment: FakeEnvironment()),
             usageClient: client,
             now: { Date(timeIntervalSince1970: 1_800_000_000) }
         )
@@ -178,6 +184,8 @@ final class NebiusProviderTests: XCTestCase {
         XCTAssertEqual(entities.headers["Cookie"], "sess=abc")
         XCTAssertEqual(entities.headers["X-CSRF-Token"], "csrf123")
         XCTAssertEqual(entities.headers["X-Tenant-Id"], "aitenant-test")
+        XCTAssertEqual(entities.headers["Origin"], "https://tokenfactory.nebius.com")
+        XCTAssertEqual(entities.headers["Referer"], "https://tokenfactory.nebius.com/organization/payments")
         XCTAssertEqual(entities.headers["X-Requested-With"], "XMLHttpRequest")
 
         let balance = try XCTUnwrap(routing.requests.first { $0.url.absoluteString == NebiusUsageClient.balanceURL })
@@ -238,4 +246,179 @@ final class NebiusProviderTests: XCTestCase {
         XCTAssertTrue(DefaultLayout.pinnedMetricIDs.allSatisfy { !$0.hasPrefix("nebius.") })
         XCTAssertFalse(DefaultLayout.metricIDs.contains("nebius.models"))
     }
+}
+
+final class NebiusBrowserAuthTests: XCTestCase {
+    private let profile = ChromiumBrowserProfile(
+        browserName: "OpenBot", keychainService: "OpenBot Safe Storage",
+        keychainAccount: "OpenBot Key", cookiesPath: "/fake/Cookies"
+    )
+
+    private func browserStore(
+        sqliteRows: String?,
+        probeTimestamp: String? = "100",
+        keyPassword: String? = "pw"
+    ) -> ChromiumCookieStore {
+        let sqlite = FakeChromiumSQLite { _, sql in
+            if sql.contains("json_group_array") { return sqliteRows }
+            return probeTimestamp  // probe query
+        }
+        return ChromiumCookieStore(
+            sqlite: sqlite,
+            keyReader: FakeChromiumKeyReader(password: keyPassword),
+            profileOverride: sqliteRows == nil && probeTimestamp == nil ? [] : [profile],
+            keyCache: ChromiumSafeStorageKeyCache()
+        )
+    }
+
+    func testBrowserSessionWinsOverPaste() throws {
+        let key = try ChromiumCookieStore.deriveKey(password: "pw")
+        let hostHash = Data(SHA256.hash(data: Data("tokenfactory.nebius.com".utf8)))
+        let encrypted = try XCTUnwrap(encryptForTest(hostHash + Data("sess".utf8), key: key))
+        let rows = "[[\"tokenfactory.nebius.com\",\"__Host-app_session\",\"encrypted:\(encrypted)\"]]"
+        let cookieStore = browserStore(sqliteRows: rows)
+        let store = NebiusAuthStore(
+            cookieStore: cookieStore,
+            files: FakeFiles([NebiusAuthStore.configPaths[0]: #"{"apiKey":"curl -H paste"}"#]),
+            environment: FakeEnvironment()
+        )
+
+        guard case .browserCookies(let browser) = store.loadSession() else {
+            return XCTFail("expected browserCookies, got \(store.loadSession())")
+        }
+        XCTAssertEqual(browser.cookieHeader, "__Host-app_session=sess")
+        XCTAssertNil(browser.tenantId)
+    }
+
+    func testBrowserCookiesMergeTenantFromPaste() throws {
+        // The tenant never rides in any cookie, so a paste supplying it completes the browser
+        // session — the hybrid that keeps cookies self-refreshing after one paste.
+        let key = try ChromiumCookieStore.deriveKey(password: "pw")
+        let encrypted = try XCTUnwrap(encryptForTest(Data("sess".utf8), key: key))
+        let rows = "[[\"tokenfactory.nebius.com\",\"__Host-app_session\",\"encrypted:\(encrypted)\"]]"
+        let cookieStore = browserStore(sqliteRows: rows)
+        let store = NebiusAuthStore(
+            cookieStore: cookieStore,
+            files: FakeFiles([NebiusAuthStore.configPaths[0]: #"{"apiKey":"curl 'x' -H 'cookie: a=1' -H 'x-csrf-token: pastedcsrf' -H 'x-tenant-id: aitenant-e00hpz5g96wc5es10h'"}"#]),
+            environment: FakeEnvironment()
+        )
+        guard case .browserCookies(let browser) = store.loadSession() else {
+            return XCTFail("expected browserCookies, got \(store.loadSession())")
+        }
+        XCTAssertEqual(browser.tenantId, "aitenant-e00hpz5g96wc5es10h")
+        XCTAssertEqual(browser.csrfToken, "pastedcsrf")
+    }
+
+    func testBrowserCookiesWithoutTenantAnywhereHaveNone() throws {
+        let key = try ChromiumCookieStore.deriveKey(password: "pw")
+        let encrypted = try XCTUnwrap(encryptForTest(Data("sess".utf8), key: key))
+        let rows = "[[\"tokenfactory.nebius.com\",\"__Host-app_session\",\"encrypted:\(encrypted)\"]]"
+        let cookieStore = browserStore(sqliteRows: rows)
+        let store = NebiusAuthStore(cookieStore: cookieStore, files: FakeFiles(), environment: FakeEnvironment())
+        guard case .browserCookies(let browser) = store.loadSession() else {
+            return XCTFail("expected browserCookies, got \(store.loadSession())")
+        }
+        XCTAssertNil(browser.tenantId)
+    }
+
+    func testPasteUsedWhenNoBrowserRows() {
+        let cookieStore = browserStore(sqliteRows: nil, probeTimestamp: nil)
+        let store = NebiusAuthStore(
+            cookieStore: cookieStore,
+            files: FakeFiles([NebiusAuthStore.configPaths[0]: #"{"apiKey":"curl 'x' -H 'cookie: a=1' -H 'x-csrf-token: t' -H 'x-tenant-id: ten'"}"#]),
+            environment: FakeEnvironment()
+        )
+        guard case .session = store.loadSession() else {
+            return XCTFail("expected pasted session, got \(store.loadSession())")
+        }
+    }
+
+    func testKeychainDenialFallsBackToPaste() throws {
+        let key = try ChromiumCookieStore.deriveKey(password: "pw")
+        let encrypted = try XCTUnwrap(encryptForTest(Data("sess".utf8), key: key))
+        let rows = "[[\"tokenfactory.nebius.com\",\"__Host-app_session\",\"encrypted:\(encrypted)\"]]"
+        let cookieStore = browserStore(sqliteRows: rows, keyPassword: nil)
+        let store = NebiusAuthStore(
+            cookieStore: cookieStore,
+            files: FakeFiles([NebiusAuthStore.configPaths[0]: #"{"apiKey":"curl 'x' -H 'cookie: a=1' -H 'x-csrf-token: t' -H 'x-tenant-id: ten'"}"#]),
+            environment: FakeEnvironment()
+        )
+        guard case .session = store.loadSession() else {
+            return XCTFail("denied browser + paste should use paste, got \(store.loadSession())")
+        }
+    }
+
+    func testKeychainDenialWithoutPasteReportsPermission() throws {
+        let key = try ChromiumCookieStore.deriveKey(password: "pw")
+        let encrypted = try XCTUnwrap(encryptForTest(Data("sess".utf8), key: key))
+        let rows = "[[\"tokenfactory.nebius.com\",\"__Host-app_session\",\"encrypted:\(encrypted)\"]]"
+        let cookieStore = browserStore(sqliteRows: rows, keyPassword: nil)
+        let store = NebiusAuthStore(cookieStore: cookieStore, files: FakeFiles(), environment: FakeEnvironment())
+        XCTAssertEqual(store.loadSession(), .browserPermissionRequired)
+    }
+
+    func testBrowserRowsMakeCaptureMaterialWithoutPaste() {
+        let cookieStore = browserStore(sqliteRows: nil, probeTimestamp: "100")
+        let store = NebiusAuthStore(cookieStore: cookieStore, files: FakeFiles(), environment: FakeEnvironment())
+        XCTAssertTrue(store.hasCaptureMaterial())
+    }
+
+    func testTenantScanFindsPlaintextTenant() {
+        let values = ["x=1", "prefix-aitenant-e00hpz5g96wc5es10h-suffix"]
+        XCTAssertEqual(NebiusUsageMapper.embeddedTenantId(inCookieValues: values), "aitenant-e00hpz5g96wc5es10h")
+    }
+
+    func testTenantScanSkipsPseudoTenants() {
+        let values = ["aitenant-e00nebius aitenant-e00tokenfactory"]
+        XCTAssertNil(NebiusUsageMapper.embeddedTenantId(inCookieValues: values))
+    }
+
+    func testTenantScanDecodesSignedSessionPayload() {
+        // express-session shape: URL-encoded s:<base64url payload>.<signature>, payload embedding
+        // the tenant as plain ASCII the way protobuf length-delimited fields carry it.
+        let payloadBytes = Data("\n$01a185e2-11b0 x aitenant-e00hpz5g96wc5es10h\u{12}\u{4}APAC".utf8)
+        let b64 = payloadBytes.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        let value = "s%3A" + b64 + ".sigpart"
+        XCTAssertEqual(NebiusUsageMapper.embeddedTenantId(inCookieValues: [value]), "aitenant-e00hpz5g96wc5es10h")
+    }
+
+    func testTenantScanIgnoresOpaqueValues() {
+        XCTAssertNil(NebiusUsageMapper.embeddedTenantId(inCookieValues: ["sess", "abc123"]))
+    }
+
+    func testCSRFTokenParsesFromBootstrapHTML() {
+        let html = #"{"bootstrap":{"csrfToken":""# + String(repeating: "ab", count: 64) + #""}}"#
+        XCTAssertEqual(NebiusUsageMapper.csrfToken(fromHTML: html), String(repeating: "ab", count: 64))
+        XCTAssertNil(NebiusUsageMapper.csrfToken(fromHTML: "<html>login</html>"))
+    }
+}
+
+/// Test-local AES-CBC encryption matching Chromium's scheme, returning hex like the sqlite layer
+/// carries. Shared by the browser-path tests for both providers.
+func encryptForTest(_ plaintext: Data, key: Data) throws -> String? {
+    let iv = Data(repeating: 0x20, count: kCCBlockSizeAES128)
+    var output = Data(count: plaintext.count + kCCBlockSizeAES128)
+    var outputLength = 0
+    let capacity = output.count
+    let status = output.withUnsafeMutableBytes { outputBytes in
+        plaintext.withUnsafeBytes { plaintextBytes in
+            key.withUnsafeBytes { keyBytes in
+                iv.withUnsafeBytes { ivBytes in
+                    CCCrypt(
+                        CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES),
+                        CCOptions(kCCOptionPKCS7Padding),
+                        keyBytes.baseAddress, key.count, ivBytes.baseAddress,
+                        plaintextBytes.baseAddress, plaintext.count,
+                        outputBytes.baseAddress, capacity, &outputLength
+                    )
+                }
+            }
+        }
+    }
+    guard status == CCCryptorStatus(kCCSuccess) else { return nil }
+    output.count = outputLength
+    return (Data("v10".utf8) + output).map { String(format: "%02x", $0) }.joined()
 }

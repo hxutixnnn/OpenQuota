@@ -46,8 +46,38 @@ final class NebiusProvider: ProviderRuntime {
             return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.missingCapture)
         case .invalid:
             return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.invalidCapture)
+        case .browserPermissionRequired:
+            return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.browserPermissionRequired)
         case .session(let resolved):
             session = resolved
+        case .browserCookies(let browser):
+            // The tenant is never in any server-rendered page — the scan of the signed session
+            // payload either found it or the browser path cannot complete the chain at all.
+            guard let tenant = browser.tenantId else {
+                return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.invalidCapture)
+            }
+            // The CSRF token lives in the console bootstrap page (proven) with the double-submit
+            // cookie as backup when the page is unreachable but the jar is fresh.
+            var csrf = browser.csrfToken
+            let bootstrapResult = await classify { try await usageClient.fetchBootstrap(cookieHeader: browser.cookieHeader) }
+            switch bootstrapResult {
+            case .success(let body):
+                if let html = String(data: body, encoding: .utf8),
+                   let parsed = NebiusUsageMapper.csrfToken(fromHTML: html) {
+                    csrf = parsed
+                }
+            case .authFailure:
+                return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.sessionExpired)
+            case .failed(let error):
+                if csrf == nil {
+                    return ProviderSnapshot.error(provider: provider, error: error)
+                }
+            }
+            guard let csrf else {
+                // A signed-out browser answers with the login page — no token anywhere.
+                return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.sessionExpired)
+            }
+            session = NebiusSession(cookieHeader: browser.cookieHeader, csrfToken: csrf, tenantId: tenant)
         }
 
         // Chain: tenant → billing entities (contract) → contract balance. The entities response
