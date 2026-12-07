@@ -162,13 +162,10 @@ final class AntigravityQuotaSummaryTests: XCTestCase {
                 .filter { !$0.limitResources.isEmpty }
                 .map(\.metricLabel)
         )
-        // The summary covers the five pool meters; Prompt/Flow credits come from the local agent's
-        // GetUserStatus, so they are declared but absent from a summary-only response.
+        // The summary covers the five pool meters, all declared as descriptors.
         let summaryLabels = Set(AntigravityUsageMapper.summaryBuckets.map(\.label))
             .union([AntigravityMetric.argonWeeklyLabel])
         XCTAssertTrue(summaryLabels.isSubset(of: descriptorLabels))
-        XCTAssertTrue(descriptorLabels.contains(AntigravityMetric.promptCreditsLabel))
-        XCTAssertTrue(descriptorLabels.contains(AntigravityMetric.flowCreditsLabel))
 
         let summaryLines = AntigravityUsageMapper.parseQuotaSummary(Data("{\(fullGroupsJSON)}".utf8)) ?? []
         XCTAssertTrue(Set(summaryLines.map(\.label)).isSubset(of: descriptorLabels))

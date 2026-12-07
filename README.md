@@ -17,7 +17,6 @@ reality.
 | Patch | Why |
 | --- | --- |
 | **Antigravity quota truth** | Google's two quota servers disagree — `cloudcode-pa` has reported every bucket at 100% left while `daily-cloudcode-pa` carried the real usage. OpenQuota asks both and keeps the most-consumed bucket, so a spent week reads as spent. |
-| **Antigravity Prompt / Flow credits** | The plan's own credit balances (`availablePromptCredits` / `availableFlowCredits`) become two percent meters, read from the local Antigravity agent. The quota buckets alone can read 100% while these are nearly gone. |
 | **Abacus.AI provider** | New provider that reads the usage your `abacusai` CLI already tracks (one `get_usage` request, no turn, no credits), instead of the per-user endpoint that returns null pools for enterprise orgs. The monthly row counts down to the 1st. |
 | **Qoder provider** | New provider that reads your Qoder plan credit quota through the `qodercli` daemon already signed in on the Mac (one `get_usage_info` request, no turn, no credits). The Plan Credits row counts down to the window's `expiresAt`. |
 | **Devin Daily / Weekly pinned** | Both quota meters are in the menu bar on a fresh install instead of hiding in the popover. |
@@ -57,7 +56,7 @@ pins and sign-ins instead of starting fresh.
 
 ## Supported providers
 
-- **[Antigravity](docs/providers/antigravity.md)** — shared Gemini and Claude pool quotas, 5-hour and weekly windows, plus Prompt/Flow credits
+- **[Antigravity](docs/providers/antigravity.md)** — shared Gemini and Claude pool quotas, 5-hour and weekly windows
 - **[Abacus.AI](docs/providers/abacusai.md)** — monthly account credits from the `abacusai` CLI
 - **[Claude](docs/providers/claude.md)** — session, weekly, model-specific limits, extra usage, local daily spend
 - **[Codex](docs/providers/codex.md)** — session, weekly, credits, local daily spend

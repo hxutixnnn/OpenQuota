@@ -276,6 +276,14 @@ actor AntigravityDbUsageScanner {
         let id = id.map { $0.hasSuffix("-tiered") ? String($0.dropLast("-tiered".count)) : $0 }
         let isPlaceholder = id?.hasSuffix("-default") ?? false
         return (isPlaceholder ? [label, id] : [id, label]).compactMap { $0 }
+            .filter { !isNoiseArtifact($0) }
+    }
+
+    /// Blob fields occasionally carry artifacts of attached context rather than a model — file
+    /// names (`claude.md`) or host-like strings (`gpt.com`). They can never price, so they only
+    /// spam the unknown-model warning; real ids and display labels never look like this.
+    private static func isNoiseArtifact(_ candidate: String) -> Bool {
+        candidate.hasSuffix(".md") || candidate.contains(".com")
     }
 
     static func bytes(fromHex hex: String) -> [UInt8]? {

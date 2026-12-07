@@ -198,42 +198,6 @@ enum AntigravityUsageMapper {
         return (plan, configs)
     }
 
-    /// LS `GetUserStatus` → the plan's own credit balances, as two percent meters.
-    ///
-    /// The quota-summary buckets can read 100% remaining while the plan's credits are spent, so these
-    /// are the numbers people actually watch. `available*(credits)` is what's left, capped by
-    /// `planInfo.monthly*(credits)`; both are absent on accounts without a credit plan.
-    static func parseCredits(_ data: Data) -> [MetricLine] {
-        guard let envelope = try? JSONDecoder().decode(LSUserStatusEnvelope.self, from: data),
-              let planStatus = envelope.userStatus?.planStatus
-        else {
-            return []
-        }
-        var lines: [MetricLine] = []
-        if let line = creditLine(
-            label: AntigravityMetric.promptCreditsLabel,
-            available: planStatus.availablePromptCredits?.value,
-            monthly: planStatus.planInfo?.monthlyPromptCredits?.value
-        ) {
-            lines.append(line)
-        }
-        if let line = creditLine(
-            label: AntigravityMetric.flowCreditsLabel,
-            available: planStatus.availableFlowCredits?.value,
-            monthly: planStatus.planInfo?.monthlyFlowCredits?.value
-        ) {
-            lines.append(line)
-        }
-        return lines
-    }
-
-    /// One credit balance as a percent meter. Nil when the account reports no monthly allowance.
-    static func creditLine(label: String, available: Double?, monthly: Double?) -> MetricLine? {
-        guard let monthly, monthly > 0, let available else { return nil }
-        let fraction = max(0, min(1, available / monthly))
-        return line(pool: label, fraction: fraction, resetTime: nil, periodMs: MetricPeriod.monthMs)
-    }
-
     /// LS `GetCommandModelConfigs` fallback → model configs only (no plan). Nil when absent.
     static func parseCommandModelConfigs(_ data: Data) -> [AntigravityModelConfig]? {
         guard let envelope = try? JSONDecoder().decode(LSCommandConfigsEnvelope.self, from: data),
