@@ -91,10 +91,12 @@ enum ProviderMarks {
         case "cursor": return "cube"
         case "grok": return "bolt.fill"
         case "mistral": return "wind"
+        case "nebius": return "cpu"
         case "ollama": return "cloud"
         case "opencode": return "chevron.left.forwardslash.chevron.right"
         case "openrouter": return "point.3.connected.trianglepath.dotted"
         case "qoder": return "q.circle.fill"
+        case "typesafe": return "checkmark.shield"
         case "zai": return "z.signal"
         default: return "app.dashed"
         }
