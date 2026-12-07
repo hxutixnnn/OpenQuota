@@ -17,4 +17,12 @@ extension WidgetDescriptor {
         ))
         return copy
     }
+
+    /// Marks this metric as an overage signal: the Spend Started notification fires when its value
+    /// crosses from zero to positive — the included pool or allowance is used up and usage bills.
+    func alertingOnSpend() -> WidgetDescriptor {
+        var copy = self
+        copy.alertsOnSpend = true
+        return copy
+    }
 }

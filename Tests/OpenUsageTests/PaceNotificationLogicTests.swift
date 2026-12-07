@@ -5,7 +5,8 @@ private extension PaceNotificationToggles {
     static let allOn = PaceNotificationToggles(
         underTenPercent: true,
         healthyToClose: true,
-        closeToRunningOut: true
+        closeToRunningOut: true,
+        spendStarted: true
     )
 }
 
@@ -161,7 +162,7 @@ final class PaceNotificationLogicTests: XCTestCase {
     // MARK: - Toggle gates
 
     func testDisabledTriggersDoNotFire() {
-        let off = PaceNotificationToggles(underTenPercent: false, healthyToClose: false, closeToRunningOut: false)
+        let off = PaceNotificationToggles(underTenPercent: false, healthyToClose: false, closeToRunningOut: false, spendStarted: false)
         let state = step(healthy, toggles: off).newState
         let close = step(self.close, fraction: 0.05, from: state, toggles: off)
         XCTAssertTrue(close.fire.isEmpty)
@@ -169,7 +170,7 @@ final class PaceNotificationLogicTests: XCTestCase {
 
     func testPerTriggerOffSuppressesOnlyThatMilestone() {
         // Only the yellow→red trigger is off; blue→yellow still fires.
-        let toggles = PaceNotificationToggles(underTenPercent: false, healthyToClose: true, closeToRunningOut: false)
+        let toggles = PaceNotificationToggles(underTenPercent: false, healthyToClose: true, closeToRunningOut: false, spendStarted: false)
         let state = step(healthy, toggles: toggles).newState
         let close = step(self.close, fraction: 0.05, from: state, toggles: toggles)
         XCTAssertEqual(close.fire, [.healthyToClose])
@@ -181,14 +182,69 @@ final class PaceNotificationLogicTests: XCTestCase {
         // A worsening while the trigger is off must not silently consume the crossing: previousBucket
         // stays behind, so turning the trigger back on while the quota is still in the worse bucket
         // fires on the next evaluation.
-        let off = PaceNotificationToggles(underTenPercent: false, healthyToClose: false, closeToRunningOut: true)
+        let off = PaceNotificationToggles(underTenPercent: false, healthyToClose: false, closeToRunningOut: true, spendStarted: false)
         var state = step(healthy, toggles: off).newState   // prime at healthy
         let closeSkipped = step(self.close, fraction: 0.20, from: state, toggles: off)  // healthyToClose off
         XCTAssertTrue(closeSkipped.fire.isEmpty)
         state = closeSkipped.newState
         // Turn healthyToClose on; the metric is still close, so the next evaluation fires it.
-        let on = PaceNotificationToggles(underTenPercent: false, healthyToClose: true, closeToRunningOut: true)
+        let on = PaceNotificationToggles(underTenPercent: false, healthyToClose: true, closeToRunningOut: true, spendStarted: false)
         let refired = step(self.close, fraction: 0.20, from: state, toggles: on)
         XCTAssertTrue(refired.fire.contains(.healthyToClose))
+    }
+    // MARK: - Spend Started edge
+
+    /// Values-meter state matching an unbounded overage row: level band, no pace projection.
+    private let level = WidgetData.MeterState.level(.normal)
+
+    private func spendStep(
+        spend: Double?,
+        from previous: NotificationState = NotificationState(),
+        toggles: PaceNotificationToggles = .allOn
+    ) -> PaceNotificationLogic.Transition {
+        PaceNotificationLogic.transitions(
+            state: level, fraction: 1, resetsAt: reset, spendValue: spend,
+            previous: previous, toggles: toggles
+        )
+    }
+
+    func testSpendStartedFiresOnZeroToPositiveEdge() {
+        let primed = spendStep(spend: 0)
+        XCTAssertTrue(primed.fire.isEmpty, "first observation only primes")
+        let zeroAgain = spendStep(spend: 0, from: primed.newState)
+        XCTAssertTrue(zeroAgain.fire.isEmpty)
+        let positive = spendStep(spend: 1.25, from: zeroAgain.newState)
+        XCTAssertEqual(positive.fire, [.spendStarted])
+    }
+
+    func testSpendStartedDoesNotRefireWhileSpendKeepsAccruing() {
+        var state = spendStep(spend: 0).newState
+        state = spendStep(spend: 1.0, from: state).newState
+        XCTAssertTrue(spendStep(spend: 4.5, from: state).fire.isEmpty)
+    }
+
+    func testSpendStartedRearmsWhenTheNewMonthZeroesSpend() {
+        var state = spendStep(spend: 0).newState
+        state = spendStep(spend: 2.0, from: state).newState
+        let newMonth = spendStep(spend: 0, from: state)
+        XCTAssertTrue(newMonth.fire.isEmpty, "returning to zero re-arms silently")
+        XCTAssertEqual(spendStep(spend: 0.5, from: newMonth.newState).fire, [.spendStarted])
+    }
+
+    func testSpendStartedDoesNotFireWhenAlreadyPositiveAtFirstObservation() {
+        let primed = spendStep(spend: 9.99)
+        XCTAssertTrue(primed.fire.isEmpty, "mid-month install records the baseline instead of spamming")
+        XCTAssertTrue(spendStep(spend: 20, from: primed.newState).fire.isEmpty)
+    }
+
+    func testSpendStartedStaysInertWithoutOptInOrToggle() {
+        var state = spendStep(spend: 0).newState
+        // No opt-in: nil spendValue means the track never runs.
+        XCTAssertTrue(spendStep(spend: nil, from: state).fire.isEmpty)
+        // Toggle off: the crossing is not consumed, so re-enabling later still fires.
+        let off = PaceNotificationToggles(underTenPercent: false, healthyToClose: false, closeToRunningOut: false, spendStarted: false)
+        let suppressed = spendStep(spend: 3.0, from: state, toggles: off)
+        XCTAssertTrue(suppressed.fire.isEmpty)
+        XCTAssertFalse(suppressed.newState.wasSpendPositive, "un-fired crossing must not consume the edge")
     }
 }

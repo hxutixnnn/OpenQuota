@@ -24,6 +24,10 @@ Since June 2026 GitHub Copilot bills all plans by **AI credits**, so what each a
   - Reading an org's billing requires you to be an **org owner or billing manager**. Regular members don't get Org Credits/Org Spend, but still see their own Credits count when the response carries one; if it doesn't, the meters read "No data".
 - Org Credits is shown as a plain count, not a percentage: the billing API reports usage only, never the org's credit allotment, and OpenQuota doesn't fabricate a denominator.
 
+## Alerts when the pool is used up
+
+The **Spend Started** notification (in Settings → Notifications, default off) fires when Org Spend or Extra Usage crosses from zero to positive — the moment the included pool or credit allowance is used up and further usage bills as overage. It fires once per billing month and re-arms when the month-to-date total returns to zero. One caveat: it only works when overage billing is enabled for the account or org. If the org blocks spending beyond the pool, usage simply stops at exhaustion with no billing signal in the API, so there is nothing OpenQuota can observe to alert on.
+
 A dollar credit figure (e.g. "$12 of $15 used") isn't shown: GitHub only exposes that through its logged-in web billing page, which would require reading browser cookies — OpenQuota does not do that. Editors like VS Code show the same credit *percentage* from this endpoint, not a dollar amount.
 
 ## Where credentials come from

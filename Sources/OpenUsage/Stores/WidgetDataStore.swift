@@ -272,11 +272,15 @@ final class WidgetDataStore {
             .filter { isProviderEnabled($0.providerID) }
             .compactMap { descriptor -> QuotaNotificationEvaluator.Metric? in
                 let data = data(for: descriptor)
-                guard data.isBounded else { return nil }
+                // Unbounded rows have no pace story, except the spend-alerting opt-ins (Copilot
+                // Org Spend / Extra Usage): their zero-to-positive crossing is the pool-exhausted
+                // signal, so they join the pass despite having no limit.
+                guard data.isBounded || descriptor.alertsOnSpend else { return nil }
                 return QuotaNotificationEvaluator.Metric(
                     key: "\(descriptor.providerID).\(descriptor.id)",
                     providerID: descriptor.providerID,
-                    data: data
+                    data: data,
+                    spendValue: descriptor.alertsOnSpend ? data.selectedValues.first?.number : nil
                 )
             }
         await notificationEvaluator.evaluate(
