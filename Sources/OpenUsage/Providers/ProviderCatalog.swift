@@ -76,10 +76,12 @@ enum ProviderCatalog {
             DevinProvider(),
             GrokProvider(),
             MistralProvider(),
+            NebiusProvider(),
             OllamaProvider(),
             OpenCodeProvider(),
             OpenRouterProvider(),
             QoderProvider(),
+            TypeSafeProvider(),
             ZAIProvider()
         ]
         return providers

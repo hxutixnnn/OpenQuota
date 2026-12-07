@@ -32,10 +32,12 @@ What each provider tracks, where its credentials come from, and what to do when 
 - [Devin](providers/devin.md)
 - [Grok](providers/grok.md)
 - [Mistral](providers/mistral.md)
+- [Nebius Token Factory](providers/nebius.md)
 - [Ollama](providers/ollama.md)
 - [OpenCode](providers/opencode.md)
 - [OpenRouter](providers/openrouter.md)
 - [Qoder](providers/qoder.md)
+- [TypeSafe](providers/typesafe.md)
 - [Z.ai](providers/zai.md)
 
 ## For developers
