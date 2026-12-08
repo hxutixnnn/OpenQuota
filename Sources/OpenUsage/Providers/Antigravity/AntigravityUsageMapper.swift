@@ -60,7 +60,7 @@ enum AntigravityUsageMapper {
     /// can omit a whole pool (seen 2026-10-17: the daily host returned only the Claude group), so no
     /// single body is trusted to be complete. Nil only when no body is a summary; otherwise the same
     /// rules as `parseQuotaSummary` apply.
-    static func parseQuotaSummaries(_ bodies: [Data]) -> [MetricLine]? {
+    static func parseQuotaSummaries(_ bodies: [Data], now: Date = Date()) -> [MetricLine]? {
         let groupLists = bodies.compactMap { data -> [QuotaSummaryGroup]? in
             guard let groups = summaryGroups(data) else {
                 // Callers only parse 2xx bodies, so an undecodable one is schema drift — say so loudly.
@@ -87,12 +87,12 @@ enum AntigravityUsageMapper {
         }
 
         var lines: [MetricLine] = summaryBuckets.compactMap { spec in
-            guard let reading = newestWindow(readings[spec.bucketID] ?? []) else { return nil }
+            guard let reading = preferredReading(readings[spec.bucketID] ?? [], now: now) else { return nil }
             return line(pool: spec.label, fraction: reading.fraction, resetTime: reading.resetTime, periodMs: spec.periodMs)
         }
         // Argon is judged per body (one unambiguous weekly bucket per body), then merged across hosts
         // like the shared buckets above.
-        if let argon = newestWindow(groupLists.compactMap(argonQuota)) {
+        if let argon = preferredReading(groupLists.compactMap(argonQuota), now: now) {
             let line = self.line(
                 pool: AntigravityMetric.argonWeeklyLabel,
                 fraction: argon.fraction,
@@ -121,14 +121,15 @@ enum AntigravityUsageMapper {
     /// week (weekly) apart.
     private static let resetTimeSkew: TimeInterval = 5 * 60
 
-    /// Hosts can answer across a window reset: the lagging host keeps returning the previous window,
-    /// whose reset time is a whole period older. Within one window usage only grows, so the smaller
-    /// fraction is the honest reading; but across windows it would hide the reset. Readings are grouped
-    /// by window (reset times within `resetTimeSkew`), the newest window is kept, and the smaller
-    /// fraction wins inside it. Without reset times there is no window to compare, so the smaller
-    /// fraction wins as before.
-    private static func newestWindow(_ readings: [QuotaReading]) -> QuotaReading? {
+    /// Prefer the most-consumed reading whose window has not reset. A later reset time alone
+    /// does not prove an earlier window ended: Google can return different future reset times.
+    /// If every dated reading has elapsed, keep the newest reported window. If no reading
+    /// has a date, use the most-consumed reading.
+    private static func preferredReading(_ readings: [QuotaReading], now: Date) -> QuotaReading? {
         let dated = readings.compactMap { reading in reading.resetTime.map { (reading, $0) } }
+        if let active = dated.filter({ $0.1 > now }).map(\.0).min(by: { $0.fraction < $1.fraction }) {
+            return active
+        }
         guard let (_, newest) = dated.max(by: { $0.1 < $1.1 }) else {
             return readings.min { $0.fraction < $1.fraction }
         }

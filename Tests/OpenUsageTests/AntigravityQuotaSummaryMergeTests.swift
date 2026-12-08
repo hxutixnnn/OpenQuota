@@ -41,7 +41,8 @@ final class AntigravityQuotaSummaryMergeTests: XCTestCase {
     func testMergedSummariesPreferTheNewWindowWhenAHostLagsAcrossAReset() {
         let production = #"{"groups":[{"buckets":[{"bucketId":"gemini-weekly","remainingFraction":0.27193433,"resetTime":"2026-12-08T09:32:51Z","window":"weekly"},{"bucketId":"gemini-5h","remainingFraction":1,"resetTime":"2026-12-06T09:01:39Z","window":"5h"}]}]}"#
         let daily = #"{"groups":[{"buckets":[{"bucketId":"gemini-weekly","remainingFraction":1,"resetTime":"2026-12-13T04:01:41Z","window":"weekly"},{"bucketId":"gemini-5h","remainingFraction":1,"resetTime":"2026-12-06T09:01:41Z","window":"5h"}]}]}"#
-        let lines = AntigravityUsageMapper.parseQuotaSummaries([Data(production.utf8), Data(daily.utf8)])
+        let now = OpenUsageISO8601.date(from: "2026-12-08T10:00:00Z")!
+        let lines = AntigravityUsageMapper.parseQuotaSummaries([Data(production.utf8), Data(daily.utf8)], now: now)
         XCTAssertEqual(lines?.map(\.label), ["Session", "Weekly"])
         XCTAssertEqual(lines?.map { used($0) }, [0, 0], "the reset weekly window is empty, not 73% used")
         XCTAssertEqual(
@@ -54,7 +55,8 @@ final class AntigravityQuotaSummaryMergeTests: XCTestCase {
     func testMergedSummariesTakeMostConsumedWithinOneWindow() {
         let production = #"{"groups":[{"buckets":[{"bucketId":"gemini-weekly","remainingFraction":0.5,"resetTime":"2026-12-13T04:01:39Z","window":"weekly"}]}]}"#
         let daily = #"{"groups":[{"buckets":[{"bucketId":"gemini-weekly","remainingFraction":1,"resetTime":"2026-12-13T04:01:41Z","window":"weekly"}]}]}"#
-        let lines = AntigravityUsageMapper.parseQuotaSummaries([Data(production.utf8), Data(daily.utf8)])
+        let now = OpenUsageISO8601.date(from: "2026-12-08T10:00:00Z")!
+        let lines = AntigravityUsageMapper.parseQuotaSummaries([Data(production.utf8), Data(daily.utf8)], now: now)
         XCTAssertEqual(lines?.map { used($0) }, [50],
                        "a two-second host skew is the same window, so the smaller fraction still wins")
     }
@@ -63,11 +65,35 @@ final class AntigravityQuotaSummaryMergeTests: XCTestCase {
         let argon = { (fraction: Double, reset: String) in
             #"{"groups":[{"displayName":"Gemini 4 Argon","buckets":[{"bucketId":"gemini-argon-wtu-weekly","window":"weekly","remainingFraction":\#(fraction),"resetTime":"\#(reset)"}]}]}"#
         }
+        let now = OpenUsageISO8601.date(from: "2026-12-08T10:00:00Z")!
         let lines = AntigravityUsageMapper.parseQuotaSummaries([
             Data(argon(0.6, "2026-12-08T09:32:51Z").utf8),
             Data(argon(1, "2026-12-13T04:01:41Z").utf8)
-        ])
+        ], now: now)
         XCTAssertEqual(lines?.map { used($0) }, [0])
+    }
+
+    /// 2026-12-08: production and daily both reported still-active windows, but with reset times hours
+    /// apart. The later reset time alone did not prove the earlier window had ended — treating it as
+    /// newer discarded the daily host's real usage and the meters falsely read 100% remaining.
+    func testMergedSummariesKeepMostConsumedReadingWhenDifferentResetTimesAreStillFuture() {
+        let production = #"{"groups":[{"buckets":[{"bucketId":"gemini-5h","remainingFraction":1,"resetTime":"2026-12-08T17:53:24Z","window":"5h"},{"bucketId":"gemini-weekly","remainingFraction":1,"resetTime":"2026-12-15T09:32:51Z","window":"weekly"}]}]}"#
+        let daily = #"{"groups":[{"buckets":[{"bucketId":"gemini-5h","remainingFraction":0.8934384,"resetTime":"2026-12-08T13:51:42Z","window":"5h"},{"bucketId":"gemini-weekly","remainingFraction":0.87572664,"resetTime":"2026-12-14T01:00:17Z","window":"weekly"}]}]}"#
+        let now = OpenUsageISO8601.date(from: "2026-12-08T12:53:24Z")!
+        let lines = AntigravityUsageMapper.parseQuotaSummaries([Data(production.utf8), Data(daily.utf8)], now: now)
+        XCTAssertEqual(lines?.map(\.label), ["Session", "Weekly"])
+        XCTAssertEqual(lines?.map { used($0) }, [11, 12],
+                       "both windows are still active, so the smaller remaining fraction wins even across differing reset times")
+        XCTAssertEqual(
+            lines?.first.flatMap(resetsAt)?.timeIntervalSince1970,
+            OpenUsageISO8601.date(from: "2026-12-08T13:51:42Z")?.timeIntervalSince1970,
+            "the session reading keeps its own (daily) reset time"
+        )
+        XCTAssertEqual(
+            lines?.last.flatMap(resetsAt)?.timeIntervalSince1970,
+            OpenUsageISO8601.date(from: "2026-12-14T01:00:17Z")?.timeIntervalSince1970,
+            "the weekly reading keeps its own (daily) reset time"
+        )
     }
 
     func testIsCompleteSummaryNeedsAllFourUsableBuckets() {
