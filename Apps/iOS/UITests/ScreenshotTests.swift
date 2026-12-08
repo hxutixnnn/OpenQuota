@@ -25,7 +25,7 @@ final class ScreenshotTests: XCTestCase {
 
     func testCustomizeAndShare() {
         let app = launchPaired()
-        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Menu"].tap()
         XCTAssertTrue(app.buttons["Customize"].waitForExistence(timeout: 5))
         app.buttons["Customize"].tap()
         XCTAssertTrue(app.navigationBars["Customize"].waitForExistence(timeout: 5))
@@ -37,6 +37,26 @@ final class ScreenshotTests: XCTestCase {
         save(shot("share-sheet"))
     }
 
+    func testRectangularWidgetSettings() {
+        let app = launchPaired()
+        app.buttons["Menu"].tap()
+        XCTAssertTrue(app.buttons["Customize"].waitForExistence(timeout: 5))
+        app.buttons["Customize"].tap()
+        XCTAssertTrue(app.staticTexts["Rectangular Widget"].waitForExistence(timeout: 5))
+        app.staticTexts["Rectangular Widget"].tap()
+        XCTAssertTrue(app.navigationBars["Rectangular Widget"].waitForExistence(timeout: 5))
+        sleep(1)
+        save(shot("rectangular-settings-combine"))
+        app.buttons["Focus"].tap()
+        try? chooseFocusProvider(app, "Claude")
+        if !app.buttons["Combine"].exists {
+            app.staticTexts["Rectangular Widget"].tap()
+            sleep(1)
+        }
+        save(shot("rectangular-settings-focus"))
+        app.buttons["Combine"].tap()
+    }
+
     func testAddWidgets() throws {
         _ = launchPaired()
         XCUIDevice.shared.press(.home)
@@ -46,6 +66,118 @@ final class ScreenshotTests: XCTestCase {
         save(shot("widget-small"))
         try addWidget(home, swipes: 1)
         save(shot("widget-medium"))
+    }
+
+    /// The squared widget with 1 tracker (ring), then 2 and 3 trackers (bars), through Edit Widget.
+    func testSmallWidgetTrackers() throws {
+        _ = launchPaired()
+        // A fresh install needs a moment before WidgetKit lists the extension in the gallery.
+        sleep(30)
+        XCUIDevice.shared.press(.home)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        sleep(1)
+        try addWidget(home, swipes: 0)
+        try editWidget(home, provider: "Devin", trackers: "1 Tracker")
+        save(shot("small-1-tracker"))
+        try editWidget(home, provider: "Claude", trackers: "2 Trackers")
+        save(shot("small-2-trackers"))
+        try editWidget(home, provider: "Antigravity", trackers: "3 Trackers")
+        save(shot("small-3-trackers"))
+    }
+
+    /// The rectangular widget in Combine mode, then in Focus mode on Claude, set up inside the app.
+    func testOverviewWidget() throws {
+        let app = launchPaired()
+        // A fresh install needs a moment before WidgetKit lists the extension in the gallery.
+        sleep(30)
+        XCUIDevice.shared.press(.home)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        sleep(1)
+        try addWidget(home, swipes: 1)
+        sleep(3)
+        save(shot("medium-combine"))
+        app.activate()
+        openRectangularSettings(app)
+        app.buttons["Focus"].tap()
+        try chooseFocusProvider(app, "Claude")
+        save(shot("settings-focus"))
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        save(shot("medium-focus"))
+    }
+
+    /// Focus mode with All trackers on a four-row provider, in the preview and on the Home Screen.
+    func testFocusAllTrackers() throws {
+        let app = launchPaired()
+        openRectangularSettings(app)
+        app.buttons["Focus"].tap()
+        try chooseFocusProvider(app, "Claude")
+        if !app.buttons["Focus"].exists {
+            app.staticTexts["Rectangular Widget"].tap()
+            sleep(1)
+        }
+        app.buttons["All"].tap()
+        sleep(1)
+        save(shot("settings-focus-4rows"))
+        XCUIDevice.shared.press(.home)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        sleep(1)
+        try addWidget(home, swipes: 1)
+        sleep(3)
+        save(shot("medium-focus-4rows"))
+    }
+
+    private func openRectangularSettings(_ app: XCUIApplication) {
+        if !app.navigationBars["Rectangular Widget"].exists {
+            app.buttons["Menu"].tap()
+            XCTAssertTrue(app.buttons["Customize"].waitForExistence(timeout: 5))
+            app.buttons["Customize"].tap()
+            XCTAssertTrue(app.staticTexts["Rectangular Widget"].waitForExistence(timeout: 5))
+            app.staticTexts["Rectangular Widget"].tap()
+        }
+        XCTAssertTrue(app.navigationBars["Rectangular Widget"].waitForExistence(timeout: 5))
+    }
+
+    private func chooseFocusProvider(_ app: XCUIApplication, _ name: String) throws {
+        try tap(app.buttons["Provider"].firstMatch, "Provider row")
+        sleep(2)
+        // Screens behind the picker stay in the hierarchy, so take the visible match. A plain
+        // Text picker option is exposed as a button, while a Label one also has a static text.
+        let option = app.descendants(matching: .any).matching(identifier: name)
+            .allElementsBoundByIndex.first { $0.isHittable }
+        try tap(try XCTUnwrap(option), "Provider \(name)")
+        sleep(1)
+        // Selecting a navigation-link picker option usually pops on its own; only swipe back when
+        // the picker is still on screen, or the swipe would pop the settings screen as well.
+        if app.navigationBars["Provider"].exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+            sleep(1)
+        }
+        XCTAssertTrue(app.navigationBars["Rectangular Widget"].waitForExistence(timeout: 5), "Back on Rectangular Widget")
+    }
+
+    private func editWidget(_ home: XCUIApplication, provider: String, trackers: String) throws {
+        let widget = home.otherElements.matching(NSPredicate(format: "label CONTAINS 'OpenQuota'")).firstMatch
+        widget.press(forDuration: 1.5)
+        try tap(home.buttons["Edit Widget"], "Edit Widget")
+        XCTAssertTrue(home.staticTexts["Trackers"].waitForExistence(timeout: 20))
+        sleep(1)
+        let providerRow = home.cells.containing(.staticText, identifier: "Provider").firstMatch.buttons.firstMatch
+        if providerRow.label != provider {
+            try tap(providerRow, "Provider row")
+            try tap(home.buttons[provider].firstMatch, "Provider option \(provider)")
+            sleep(1)
+        }
+        let trackersRow = home.cells.containing(.staticText, identifier: "Trackers").firstMatch.buttons.firstMatch
+        if !trackersRow.label.hasPrefix(trackers) {
+            try tap(trackersRow, "Trackers row")
+            sleep(1)
+            try tap(home.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", trackers)).firstMatch, "Trackers option \(trackers)")
+            sleep(1)
+        }
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        sleep(5)
     }
 
     private func shot(_ name: String) -> String {
@@ -64,7 +196,7 @@ final class ScreenshotTests: XCTestCase {
             link.typeText("openquota://pair?host=127.0.0.1&port=\(port)&token=\(token)")
             app.buttons["Pair With Link"].tap()
         }
-        XCTAssertTrue(app.staticTexts["Abacus.AI"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts[ProcessInfo.processInfo.environment["OPENQUOTA_READY_TEXT"] ?? "Antigravity"].waitForExistence(timeout: 20))
         return app
     }
 
@@ -106,7 +238,20 @@ final class ScreenshotTests: XCTestCase {
         let field = home.searchFields["Search Widgets"]
         try tap(field, "gallery search")
         field.typeText("OpenQuota")
-        try tap(home.staticTexts["OpenQuota"].firstMatch, "OpenQuota result")
+        let result = home.staticTexts["OpenQuota"].firstMatch
+        // A fresh install registers the widget after the gallery opened, and an open search does
+        // not refresh on its own. Retype the query once the extension has had time to register.
+        if !result.waitForExistence(timeout: 15) {
+            let clear = home.buttons["Clear text"]
+            if clear.exists {
+                clear.tap()
+            } else {
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
+            }
+            field.typeText("OpenQuota")
+        }
+        XCTAssertTrue(result.waitForExistence(timeout: 45), "OpenQuota result")
+        try tap(result, "OpenQuota result")
         sleep(1)
         for _ in 0..<swipes {
             home.buttons.matching(NSPredicate(format: "value BEGINSWITH 'Widget'")).firstMatch.swipeLeft()

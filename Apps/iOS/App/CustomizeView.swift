@@ -7,7 +7,15 @@ import SwiftUI
 struct CustomizeView: View {
     let model: ViewerModel
     @Environment(\.dismiss) private var dismiss
-    @State private var path: [String] = []
+    @State private var path: [Route] = []
+
+    /// Rows push through the stack's path (not `NavigationLink`) because the list is permanently in
+    /// edit mode for drag-to-reorder, which disables links.
+    private enum Route: Hashable {
+        case provider(String)
+        case display
+        case rectangularWidget
+    }
 
     private var providers: [LimitsLayout.Provider] { model.layout?.providers ?? [] }
 
@@ -28,22 +36,10 @@ struct CustomizeView: View {
                 }
 
                 Section {
-                    NavigationLink {
-                        DisplaySettingsView(model: model)
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("Usage Display")
-                                Text("Used/Left, reset times, pacing")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "slider.horizontal.3")
-                        }
-                    }
+                    linkRow("Rectangular Widget", "Combine or Focus, trackers, preview", symbol: "rectangle.grid.2x2", route: .rectangularWidget)
+                    linkRow("Usage Display", "Used/Left, reset times, pacing", symbol: "slider.horizontal.3", route: .display)
                 } footer: {
-                    Text("These change what every row says. The Mac restamps the copy on its next publish.")
+                    Text("Usage Display changes what every row says; the Mac restamps the copy on its next publish. The rectangular widget is set up here, not in Edit Widget.")
                 }
             }
             .environment(\.editMode, .constant(.active))
@@ -57,8 +53,12 @@ struct CustomizeView: View {
                         .background(Theme.tray)
                 }
             }
-            .navigationDestination(for: String.self) { providerID in
-                CustomizeProviderDetailView(model: model, providerID: providerID)
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .provider(let providerID): CustomizeProviderDetailView(model: model, providerID: providerID)
+                case .display: DisplaySettingsView(model: model)
+                case .rectangularWidget: RectangularWidgetSettingsView(model: model)
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -68,10 +68,29 @@ struct CustomizeView: View {
         }
     }
 
+    private func linkRow(_ title: String, _ subtitle: String, symbol: String, route: Route) -> some View {
+        Button { path.append(route) } label: {
+            HStack(spacing: 10) {
+                Label {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).foregroundStyle(.primary)
+                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: symbol)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private func providerRow(_ provider: LimitsLayout.Provider) -> some View {
         HStack(spacing: 10) {
             Button {
-                path.append(provider.id)
+                path.append(.provider(provider.id))
             } label: {
                 HStack(spacing: 10) {
                     ProviderIcon(id: provider.id, size: 18)
@@ -95,7 +114,7 @@ struct CustomizeView: View {
                 .labelsHidden()
                 .accessibilityLabel("Enable \(provider.displayName)")
             Button {
-                path.append(provider.id)
+                path.append(.provider(provider.id))
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))

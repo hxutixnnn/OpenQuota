@@ -28,6 +28,7 @@ final class ViewerModel {
     private(set) var isRefreshing = false
     private(set) var isSaving = false
     private(set) var notice: LayoutNotice?
+    private(set) var rectangularWidget = SharedStore.rectangularWidget
 
     private var writeChain: Task<Void, Never>?
     private var writeScheduled = false
@@ -38,6 +39,16 @@ final class ViewerModel {
         let cached = LimitsClient.cached()
         loaded = cached
         layout = cached?.snapshot.layout ?? SharedStore.cachedLayout
+    }
+
+    /// Saves a change to the rectangular widget's settings and redraws the Home Screen widget.
+    func editRectangularWidget(_ change: (inout RectangularWidgetConfig) -> Void) {
+        var updated = rectangularWidget
+        change(&updated)
+        guard updated != rectangularWidget else { return }
+        rectangularWidget = updated
+        SharedStore.rectangularWidget = updated
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func pair(_ pairing: Pairing) {

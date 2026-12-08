@@ -39,6 +39,10 @@ struct QuotaRow: Identifiable {
     let resetsAt: Date?
     let isBalance: Bool
     let percentLeft: Int?
+    /// The bare number of a count or dollar row ("12,076"), nil when the row is a percentage.
+    let countValue: String?
+    /// What the number counts ("Credits used"), nil when the row is a percentage.
+    let countCaption: String?
 
     var isDepleted: Bool { percentLeft == 0 }
 
@@ -50,6 +54,9 @@ struct QuotaRow: Identifiable {
         severity = QuotaSeverity(utilization: resource.utilization)
         resetsAt = resource.resetsAt
         percentLeft = resource.utilization.map { Int(((1 - min(1, max(0, $0))) * 100).rounded()) }
+        let counted = percentLeft == nil ? (resource.available ?? resource.used) : nil
+        countValue = counted.map { Self.bareNumber($0, unit: resource.unit) }
+        countCaption = counted.map { _ in Self.caption(unit: resource.unit, isAvailable: resource.available != nil) }
         if let left = percentLeft {
             headline = "\(left)% left"
         } else if let value = resource.available ?? resource.used {
@@ -66,6 +73,22 @@ struct QuotaRow: Identifiable {
             result.append(result.isEmpty ? Character(character.uppercased()) : character)
         }
         return result
+    }
+
+    private static func bareNumber(_ value: Double, unit: String) -> String {
+        switch unit {
+        case "usd": value.formatted(.currency(code: "USD").locale(Locale(identifier: "en_US")))
+        case "percent": "\(Int(value.rounded()))%"
+        default: value.formatted(.number.precision(.fractionLength(0...1)))
+        }
+    }
+
+    private static func caption(unit: String, isAvailable: Bool) -> String {
+        switch unit {
+        case "usd": isAvailable ? "Balance" : "Spent"
+        case "count", "percent": isAvailable ? "Left" : "Used"
+        default: "\(unit.capitalized) \(isAvailable ? "left" : "used")"
+        }
     }
 
     static func format(_ value: Double, unit: String) -> String {
@@ -118,6 +141,18 @@ struct ProviderRows: Identifiable {
     }
 
     var isDepleted: Bool { rows.contains { $0.isDepleted } }
+
+    var hasPercentMeter: Bool { rows.contains { $0.fractionUsed != nil } }
+
+    /// Up to `limit` quota rows for a widget: the tightest ones when there are more than fit, shown in
+    /// their natural order. Providers with no percentage meter fall back to their count rows.
+    func trackers(limit: Int) -> [QuotaRow] {
+        let metered = rows.filter { $0.fractionUsed != nil }
+        let pool = metered.isEmpty ? rows : metered
+        guard pool.count > limit else { return pool }
+        let tightest = Set(pool.sorted { ($0.fractionUsed ?? 0) > ($1.fractionUsed ?? 0) }.prefix(limit).map(\.id))
+        return pool.filter { tightest.contains($0.id) }
+    }
 }
 
 extension LimitsSnapshot {

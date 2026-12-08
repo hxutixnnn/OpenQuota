@@ -13,6 +13,7 @@ enum SharedStore {
     private static let fetchedAtKey = "fetchedAt"
     private static let routeKey = "lastLiveRoute"
     private static let layoutKey = "layout"
+    private static let rectangularKey = "rectangularWidget"
 
     // UserDefaults is thread-safe; the suite is only nil when the entitlement is missing.
     nonisolated(unsafe) private static let defaults = UserDefaults(suiteName: groupID) ?? .standard
@@ -50,6 +51,14 @@ enum SharedStore {
 
     static func cacheLayout(_ layout: LimitsLayout) {
         defaults.set(try? JSONEncoder().encode(layout), forKey: layoutKey)
+    }
+
+    /// How the Home Screen rectangular (medium) widget looks; edited only inside the app.
+    static var rectangularWidget: RectangularWidgetConfig {
+        get {
+            defaults.data(forKey: rectangularKey).flatMap { try? JSONDecoder().decode(RectangularWidgetConfig.self, from: $0) } ?? .init()
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: rectangularKey) }
     }
 
     static func clearSnapshot() {
