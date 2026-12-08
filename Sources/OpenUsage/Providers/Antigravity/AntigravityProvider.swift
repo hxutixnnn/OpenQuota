@@ -307,7 +307,7 @@ final class AntigravityProvider: ProviderRuntime {
         case .authFailed:
             return .authFailed
         case .ok(let bodies):
-            if let lines = AntigravityUsageMapper.parseQuotaSummaries(bodies) {
+            if let lines = AntigravityUsageMapper.parseQuotaSummaries(bodies, now: now()) {
                 return .success(StrategyResult(plan: await loadPlan(token: token), lines: lines))
             }
             // 2xx but not a summary payload — the parser warned; fall to the legacy chain.
