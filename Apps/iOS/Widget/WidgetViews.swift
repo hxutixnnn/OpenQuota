@@ -6,6 +6,10 @@ struct QuotaWidgetView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
+        content.dynamicTypeSize(...DynamicTypeSize.large)
+    }
+
+    @ViewBuilder private var content: some View {
         if let provider = entry.provider ?? entry.providers.first, let primary = provider.primary {
             switch family {
             case .accessoryCircular: circular(provider, primary)

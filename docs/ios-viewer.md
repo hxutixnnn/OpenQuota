@@ -58,8 +58,8 @@ There are two Home Screen widgets, so Edit Widget only shows up where it is usef
 
 **OpenQuota Overview (rectangular)**
 - It has no Edit Widget sheet. Set it up in the app: **Customize, then Rectangular Widget**. The screen has a live preview and saves straight to the widget.
-- **Combine** shows up to four providers in a grid, in your Customize order, with a `4 of N` badge when more are on. By default it picks the first four with a percentage meter; the toggles let you choose. A provider that only counts something (no percentage) shows its number, a dashed bar and what it counts.
-- **Focus** shows one provider's bars: how many trackers (1, 2, 3 or All) and whether to show reset countdowns.
+- **Combine** shows up to four providers in a grid, in your Customize order, with a `4 of N` badge when more are on. By default it picks the first four with a percentage meter; the toggles let you choose, and the last selected provider cannot be turned off. A provider that only counts something (no percentage) shows its number, a dashed bar and what it counts.
+- **Focus** shows one provider's bars: how many trackers (1, 2, 3 or All) and whether to show reset countdowns. A provider with no rows shows "No data".
 - Widgets placed with an earlier build as medium "OpenQuota" widgets are gone: add the Overview widget instead.
 
 ## Install on your iPhone

@@ -42,6 +42,7 @@ struct RectangularWidgetSettingsView: View {
             Group {
                 if providers.isEmpty {
                     Text("Pair with your Mac to preview the widget.").font(.footnote).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     OverviewWidgetContent(providers: providers, config: config, loaded: model.loaded) {
                         Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
@@ -53,6 +54,7 @@ struct RectangularWidgetSettingsView: View {
             .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .padding(14)
         }
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .padding(.vertical, 4)
         .accessibilityElement(children: .contain)
@@ -78,12 +80,12 @@ struct RectangularWidgetSettingsView: View {
                         ProviderIcon(id: provider.id, size: 20).foregroundStyle(.primary)
                     }
                 }
-                .disabled(!isOn && selected.count >= RectangularWidgetConfig.maxCombined)
+                .disabled(isOn ? selected.count <= 1 : selected.count >= RectangularWidgetConfig.maxCombined)
             }
         } header: {
             Text("Providers (Up To \(RectangularWidgetConfig.maxCombined) Shown)")
         } footer: {
-            Text("Drag in Customize to reorder or hide providers. Updates your Home Screen rectangular widget immediately.")
+            Text("At least one provider stays on. Drag in Customize to reorder or hide providers. Updates your Home Screen rectangular widget immediately.")
         }
     }
 
@@ -106,7 +108,7 @@ struct RectangularWidgetSettingsView: View {
         Section {
             Picker(selection: focusProviderBinding) {
                 ForEach(providers) { provider in
-                    Label { Text(provider.name) } icon: { ProviderIcon(id: provider.id, size: 20).foregroundStyle(.primary) }.tag(provider.id)
+                    Text(provider.name).tag(provider.id)
                 }
             } label: {
                 Label { Text("Provider") } icon: {

@@ -11,11 +11,14 @@ struct OverviewWidgetContent<Refresh: View>: View {
     @ViewBuilder let refresh: () -> Refresh
 
     var body: some View {
-        if config.mode == .focus, let provider = config.focused(from: providers) {
-            focus(provider)
-        } else {
-            combine
+        Group {
+            if config.mode == .focus, let provider = config.focused(from: providers) {
+                focus(provider)
+            } else {
+                combine
+            }
         }
+        .dynamicTypeSize(...DynamicTypeSize.large)
     }
 
     // MARK: Combine
@@ -36,6 +39,10 @@ struct OverviewWidgetContent<Refresh: View>: View {
                 freshness
                 refresh()
             }
+            if shown.isEmpty {
+                Text("No providers selected").font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             Grid(horizontalSpacing: 14, verticalSpacing: 10) {
                 ForEach(0..<(shown.count + 1) / 2, id: \.self) { rowIndex in
                     GridRow {
@@ -55,7 +62,7 @@ struct OverviewWidgetContent<Refresh: View>: View {
                 ProviderIcon(id: provider.id, size: 12).widgetAccentable()
                 Text(provider.name).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 2)
-                if let primary { value(primary).font(.caption.weight(.bold).monospacedDigit()) }
+                if let primary { value(primary).font(.caption.weight(.bold).monospacedDigit()).layoutPriority(1) }
             }
             if let primary {
                 meter(primary, height: 5)
@@ -77,7 +84,8 @@ struct OverviewWidgetContent<Refresh: View>: View {
     private func focus(_ provider: ProviderRows) -> some View {
         let rows = config.focusRows(of: provider)
         let compact = rows.count > 3
-        return VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+        let barHeight: CGFloat = compact ? 4 : 5
+        return VStack(alignment: .leading, spacing: compact ? 4 : 10) {
             HStack(spacing: 6) {
                 ProviderIcon(id: provider.id, size: 16).widgetAccentable()
                 Text(provider.name).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
@@ -92,17 +100,21 @@ struct OverviewWidgetContent<Refresh: View>: View {
                 freshness
                 refresh()
             }
+            if rows.isEmpty {
+                Text("No data").font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             ForEach(rows) { row in
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: compact ? 2 : 3) {
                     HStack(spacing: 6) {
                         Text(row.title).font(.caption.weight(.medium)).lineLimit(1)
                         Spacer(minLength: 4)
                         if config.showReset, let reset = row.resetText {
                             Text(reset).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                         }
-                        value(row).font(.caption.weight(.bold).monospacedDigit())
+                        value(row).font(.caption.weight(.bold).monospacedDigit()).layoutPriority(1)
                     }
-                    meter(row, height: 5)
+                    meter(row, height: barHeight)
                 }
             }
             Spacer(minLength: 0)
