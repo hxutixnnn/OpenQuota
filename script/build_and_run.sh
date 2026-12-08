@@ -27,8 +27,8 @@ ICLOUD_CONTAINER_ID="iCloud.com.hxutixnnn.openquota.dev"
 MIN_SYSTEM_VERSION="15.0"
 # Date-based version (AGENTS.md): YYYY.M.D of the release day; a second release the same day bumps
 # only APP_BUILD to YYYY.M.D.N while APP_VERSION stays at three parts.
-APP_VERSION="2026.12.7"
-APP_BUILD="2026.12.7.6"
+APP_VERSION="2026.12.8"
+APP_BUILD="2026.12.8"
 # The suffix follows the bundle id, not an extra manual flag: dev-id builds are marked -dev, builds
 # under the real id are releases and carry none. APP_VERSION_SUFFIX still overrides when set.
 case "$BUNDLE_ID" in
