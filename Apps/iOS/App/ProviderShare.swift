@@ -12,10 +12,12 @@ struct ShareImage: Identifiable {
 @MainActor
 enum ProviderShareRenderer {
     static func render(
-        provider: LimitsLayout.Provider, plan: String?, scheme: ColorScheme
+        provider: LimitsLayout.Provider, plan: String?, scheme: ColorScheme, expanded: Bool
     ) -> ShareImage? {
         let renderer = ImageRenderer(
-            content: ProviderShareCard(provider: provider, plan: plan, scheme: scheme).frame(width: 360)
+            content: ProviderShareCard(
+                provider: provider, plan: plan, scheme: scheme, expanded: expanded
+            ).frame(width: 360)
         )
         renderer.scale = 3
         guard let data = renderer.uiImage?.pngData() else { return nil }
@@ -30,6 +32,8 @@ struct ProviderShareCard: View {
     let provider: LimitsLayout.Provider
     let plan: String?
     let scheme: ColorScheme
+    /// The phone's own caret state, so an export matches the card on screen.
+    let expanded: Bool
 
     private var dark: Bool { scheme == .dark }
 
@@ -44,7 +48,7 @@ struct ProviderShareCard: View {
             }
             VStack(spacing: 0) {
                 MetricRows(rows: provider.alwaysVisible)
-                if provider.expanded, !provider.onDemand.isEmpty {
+                if expanded, !provider.onDemand.isEmpty {
                     Divider()
                         .padding(.horizontal, RowMetrics.rowHorizontalPadding)
                         .padding(.vertical, 5)

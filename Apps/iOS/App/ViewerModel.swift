@@ -18,6 +18,10 @@ struct LayoutNotice: Identifiable, Equatable {
 /// as the whole `LimitsLayout` the phone decoded with the user's change applied. The Mac owns the
 /// revision: a 409 means the snapshot is behind, so the model refetches and surfaces that instead of
 /// retrying the same body.
+///
+/// Card expansion is the one thing that stays on this device: the phone remembers which cards it has
+/// open, starts from the Mac's caret state the first time it sees a provider, and never writes that
+/// back, so opening a card here never moves the Mac's popover.
 @MainActor
 @Observable
 final class ViewerModel {
@@ -29,6 +33,8 @@ final class ViewerModel {
     private(set) var isSaving = false
     private(set) var notice: LayoutNotice?
     private(set) var rectangularWidget = SharedStore.rectangularWidget
+    /// Which cards this phone has open, by provider id.
+    private(set) var expandedProviders: [String: Bool]
 
     private var writeChain: Task<Void, Never>?
     private var writeScheduled = false
@@ -36,9 +42,27 @@ final class ViewerModel {
 
     init() {
         pairing = SharedStore.pairing
+        expandedProviders = SharedStore.expandedProviders
         let cached = LimitsClient.cached()
         loaded = cached
         layout = cached?.snapshot.layout ?? SharedStore.cachedLayout
+    }
+
+    /// Whether this card is open on the phone. Until the phone has a choice of its own, it follows the
+    /// Mac's published caret state so the first paint matches.
+    func isExpanded(_ providerID: String) -> Bool {
+        expandedProviders[providerID] ?? layout?.provider(id: providerID)?.expanded ?? false
+    }
+
+    /// Opens or closes one card on this phone only — a local preference, never a layout write.
+    func setExpanded(_ expanded: Bool, for providerID: String) {
+        guard isExpanded(providerID) != expanded else { return }
+        expandedProviders[providerID] = expanded
+        SharedStore.expandedProviders = expandedProviders
+    }
+
+    func toggleExpanded(_ providerID: String) {
+        setExpanded(!isExpanded(providerID), for: providerID)
     }
 
     /// Saves a change to the rectangular widget's settings and redraws the Home Screen widget.
@@ -81,6 +105,7 @@ final class ViewerModel {
             error = nil
             if let macLayout = live.snapshot.layout {
                 layout = macLayout
+                seedExpansion(from: macLayout)
                 SharedStore.cacheLayout(macLayout)
             } else if layout == nil {
                 // A Mac that predates the layout contract: keep the dashboard usable, never blank.
@@ -93,6 +118,17 @@ final class ViewerModel {
         } catch {
             self.error = .invalidResponse
         }
+    }
+
+    /// Adopts the Mac's caret state for providers this phone has never opened or closed itself.
+    private func seedExpansion(from layout: LimitsLayout) {
+        var seeded = expandedProviders
+        for provider in layout.providers where seeded[provider.id] == nil {
+            seeded[provider.id] = provider.expanded
+        }
+        guard seeded != expandedProviders else { return }
+        expandedProviders = seeded
+        SharedStore.expandedProviders = seeded
     }
 
     // MARK: - Layout edits

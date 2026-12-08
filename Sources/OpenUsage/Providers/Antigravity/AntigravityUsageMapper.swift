@@ -13,13 +13,11 @@ struct AntigravityModelConfig: Sendable, Equatable {
 /// Turns Antigravity's quota responses into the app's metric vocabulary.
 ///
 /// The authoritative source is the `RetrieveUserQuotaSummary` RPC (`parseQuotaSummary`): the shared
-/// Gemini and non-Gemini pools each have rolling 5-hour and weekly windows, and eligible accounts
-/// have a separate Argon weekly quota. Builds without that RPC fall back to the
-/// legacy per-model endpoints, whose fine-grained models collapse into the two 5h pool meters
-/// ("Session", "Claude"), each keeping the
-/// worst (lowest) remaining fraction in its pool; the legacy data is 5h-only, so the weekly meters
-/// read "No data" there. Argon is excluded from legacy pooling because those endpoints do not
-/// identify its quota's pool or period.
+/// Gemini and non-Gemini pools each have rolling 5-hour and weekly windows. Builds without that RPC
+/// fall back to the legacy per-model endpoints, whose fine-grained models collapse into the two 5h
+/// pool meters ("Session", "Claude"), each keeping the worst (lowest) remaining fraction in its pool;
+/// the legacy data is 5h-only, so the weekly meters read "No data" there. Argon models are excluded
+/// from that pooling because those endpoints do not identify their quota's pool or period.
 enum AntigravityUsageMapper {
     /// Internal/duplicate model IDs that should never surface as a meter. Matched against the model ID
     /// (LS `modelOrAlias.model`, Cloud Code `model`/key); the Cloud Code path also drops `isInternal`.
@@ -34,7 +32,7 @@ enum AntigravityUsageMapper {
 
     /// The four shared-pool buckets, matched by **exact `bucketId` only** —
     /// a future bucket (e.g. `gemini-image-5h`) must never silently join a pool, and pool identity is
-    /// never inferred from `displayName`/`window`. Argon's distinct group is handled separately below.
+    /// never inferred from `displayName`/`window`.
     static let summaryBuckets: [(bucketID: String, label: String, periodMs: Int)] = [
         ("gemini-5h", AntigravityMetric.sessionLabel, MetricPeriod.sessionMs),
         ("gemini-weekly", AntigravityMetric.weeklyLabel, MetricPeriod.weekMs),
@@ -42,8 +40,8 @@ enum AntigravityUsageMapper {
         ("3p-weekly", AntigravityMetric.claudeWeeklyLabel, MetricPeriod.weekMs)
     ]
 
-    /// `RetrieveUserQuotaSummary` → up to five meters, ordered Session, Weekly, Argon Weekly,
-    /// Claude, Claude Weekly. Accepts both the LS envelope (`{"response": {"groups": …}}`) and the bare remote
+    /// `RetrieveUserQuotaSummary` → up to four meters, ordered Session, Weekly, Claude,
+    /// Claude Weekly. Accepts both the LS envelope (`{"response": {"groups": …}}`) and the bare remote
     /// payload (`{"groups": …}`).
     ///
     /// Nil means "not a summary" (undecodable body / no `groups` anywhere) and the caller may fall back
@@ -72,7 +70,7 @@ enum AntigravityUsageMapper {
         guard !groupLists.isEmpty else { return nil }
 
         var readings: [String: [QuotaReading]] = [:]
-        for bucket in groupLists.joined().filter({ $0.displayName != argonGroupName }).flatMap({ $0.buckets ?? [] }) {
+        for bucket in groupLists.joined().filter({ !isUnmappedGroup($0.displayName) }).flatMap({ $0.buckets ?? [] }) {
             guard let id = bucket.bucketId, summaryBuckets.contains(where: { $0.bucketID == id }) else {
                 AppLog.warn(LogTag.plugin("antigravity"), "quota summary: skipping unrecognized bucket id '\(bucket.bucketId ?? "<absent>")'")
                 continue
@@ -90,26 +88,18 @@ enum AntigravityUsageMapper {
             guard let reading = preferredReading(readings[spec.bucketID] ?? [], now: now) else { return nil }
             return line(pool: spec.label, fraction: reading.fraction, resetTime: reading.resetTime, periodMs: spec.periodMs)
         }
-        // Argon is judged per body (one unambiguous weekly bucket per body), then merged across hosts
-        // like the shared buckets above.
-        if let argon = preferredReading(groupLists.compactMap(argonQuota), now: now) {
-            let line = self.line(
-                pool: AntigravityMetric.argonWeeklyLabel,
-                fraction: argon.fraction,
-                resetTime: argon.resetTime,
-                periodMs: MetricPeriod.weekMs
-            )
-            let index = lines.firstIndex {
-                $0.label == AntigravityMetric.claudeLabel || $0.label == AntigravityMetric.claudeWeeklyLabel
-            } ?? lines.endIndex
-            lines.insert(line, at: index)
-        }
         return lines
     }
 
-    /// Match Argon's separate group and explicit weekly window. Require one unambiguous bucket;
-    /// shared-pool groups still use only the known exact IDs above.
-    private static let argonGroupName = "Gemini 4 Argon"
+    /// Groups Google reports that have no meter in this app. Their buckets are dropped before the
+    /// exact-id match so a known-but-unmapped group never fires an "unrecognized bucket id" warning on
+    /// every refresh. "Gemini 4 Argon" is a separate weekly quota Google only grants some accounts;
+    /// OpenQuota deliberately does not surface it.
+    private static let unmappedGroupNames: Set<String> = ["Gemini 4 Argon"]
+
+    private static func isUnmappedGroup(_ displayName: String?) -> Bool {
+        displayName.map(unmappedGroupNames.contains) ?? false
+    }
 
     /// One host's answer for a bucket: how much is left and which window it describes.
     private struct QuotaReading {
@@ -139,39 +129,12 @@ enum AntigravityUsageMapper {
             .min { $0.fraction < $1.fraction }
     }
 
-    private static func argonQuota(_ groups: [QuotaSummaryGroup]) -> QuotaReading? {
-        let argonGroups = groups.filter { $0.displayName == argonGroupName }
-        guard !argonGroups.isEmpty else { return nil }
-        let buckets = argonGroups.flatMap { $0.buckets ?? [] }
-        for bucket in buckets where bucket.window != "weekly" {
-            AppLog.warn(LogTag.plugin("antigravity"), "Argon quota has unsupported window '\(bucket.window ?? "<absent>")'; skipping its bucket")
-        }
-        let weekly = buckets.filter { $0.window == "weekly" }
-        guard weekly.count == 1, let bucket = weekly.first,
-              let id = bucket.bucketId?.nilIfEmpty,
-              !summaryBuckets.contains(where: { $0.bucketID == id }) else {
-            AppLog.warn(LogTag.plugin("antigravity"), "Argon quota group has no unambiguous separate weekly bucket; dropping its line")
-            return nil
-        }
-        guard !bucket.hasInvalidDisabledFlag else {
-            AppLog.warn(LogTag.plugin("antigravity"), "Argon weekly quota has an unusable disabled flag; dropping its line")
-            return nil
-        }
-        guard bucket.disabled != true else { return nil }
-        guard let fraction = bucket.remainingFraction, fraction.isFinite else {
-            AppLog.warn(LogTag.plugin("antigravity"), "Argon weekly quota has no usable remainingFraction; dropping its line")
-            return nil
-        }
-        return QuotaReading(fraction: fraction, resetTime: bucket.resetTime.flatMap { OpenUsageISO8601.date(from: $0) })
-    }
-
     /// Whether one summary body already has a usable fraction for all four shared-pool buckets, so no
-    /// other host's answer could add or change those meters under the first-wins merge. Argon is not
-    /// required: accounts without it never report it.
+    /// other host's answer could add or change those meters under the first-wins merge.
     static func isCompleteSummary(_ data: Data) -> Bool {
         guard let groups = summaryGroups(data) else { return false }
-        // Same group rule as the merge: a shared bucket id inside the Argon group never yields a meter.
-        let shared = groups.filter { $0.displayName != argonGroupName }
+        // Same group rule as the merge: an unmapped group never yields a meter.
+        let shared = groups.filter { !isUnmappedGroup($0.displayName) }
         let usable = Set(shared.flatMap { $0.buckets ?? [] }.compactMap { bucket in
             bucket.remainingFraction?.isFinite == true ? bucket.bucketId : nil
         })
@@ -280,7 +243,7 @@ enum AntigravityUsageMapper {
             guard !label.isEmpty else { continue }
             if let id = config.modelID, modelBlacklist.contains(id) { continue }
             if isArgonModel(label: label, modelID: config.modelID) {
-                AppLog.warn(LogTag.plugin("antigravity"), "Skipping legacy Argon quota: its pool and period are unavailable")
+                AppLog.warn(LogTag.plugin("antigravity"), "Skipping legacy Argon quota: it has no meter")
                 continue
             }
 

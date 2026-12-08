@@ -120,7 +120,7 @@ paired phone can mirror it instead of rebuilding it. It is omitted by the CLI an
       "rows": [
         {
           "id": "mistral.apiAllowance", "title": "API Allowance",
-          "placement": "always", "pinned": false, "kind": "meter",
+          "placement": "always", "pinned": false, "enabled": true, "kind": "meter",
           "fill": 0.38, "severity": "critical", "tick": 0.72,
           "headline": "62% left", "warning": "Limit in 9d 22h", "warningFlame": true,
           "trailing": "Resets in 24d 21h"
@@ -132,8 +132,12 @@ paired phone can mirror it instead of rebuilding it. It is omitted by the CLI an
 ```
 
 `providers` is every provider the install knows, in dashboard order — enabling, disabling and
-reordering happens through it. `placement` is `always` (above the card's caret) or `onDemand` (behind
-it). `kind` is `meter`, `text` or `chart`; charts carry `points` and an optional `note`. The strings are
+reordering happens through it. `expanded` is the Mac's own card state: a phone keeps its own carets and
+never writes this field, so opening a card on either device leaves the other alone. `placement` is `always` (above the card's caret) or `onDemand` (behind
+it). `enabled` is whether the metric is on the dashboard; a metric turned off still appears in `rows`
+(so a Customize screen can list it and turn it back on) and is absent from the dashboard. A build that
+predates the field never publishes hidden rows, so a missing `enabled` means shown. `kind` is `meter`,
+`text` or `chart`; charts carry `points` and an optional `note`. The strings are
 finished display copy — `headline`, `warning`, `trailing`, `subtitle` — resolved by the Mac with the
 user's Used/Left, countdown/exact and always-show-pacing settings, so a client renders text rather than
 re-deriving pace. `fill` and `tick` are 0–1 fractions on the bar, already framed by the same settings.
@@ -146,7 +150,7 @@ re-deriving pace. `fill` and `tick` are 0–1 fractions on the bar, already fram
 | Claude | `session`, `weekly`, `sonnet`, `fable`, `extraUsage`, `rateLimitResets` |
 | Codex | `session`, `weekly`, `spark`, `sparkWeekly`, `credits`, `creditValue`, `rateLimitResets` |
 | Cursor | `totalUsage`, `grokBot`, `autoUsage`, `apiUsage`, `onDemand`, `requests`, `credits` |
-| Antigravity | `geminiSession`, `geminiWeekly`, `argonWeekly`, `nonGeminiSession`, `nonGeminiWeekly` |
+| Antigravity | `geminiSession`, `geminiWeekly`, `nonGeminiSession`, `nonGeminiWeekly` |
 | Copilot | `premiumCredits`, `extraUsage`, `orgCredits`, `orgSpend`, `chat`, `completions` |
 | Devin | `daily`, `weekly`, `extraUsageBalance` |
 | Grok | `weekly` |
@@ -157,9 +161,7 @@ re-deriving pace. `fill` and `tick` are 0–1 fractions on the bar, already fram
 | Z.ai | `session`, `weekly`, `webSearches` |
 
 Charts, colors, subtitles, formatted badges and historical spend periods stay out of the resource
-table; the `layout` section below carries the dashboard's rows and the copy they already render. Codex's combined Credits UI row becomes two scalar resources: `credits` and `creditValue`.
-Antigravity's `argonWeekly` reports the separate Gemini 4 Argon weekly quota when the account exposes
-it. It is omitted when unavailable, including on older endpoints and accounts without that quota.
+table; the `layout` section below carries the dashboard's rows and the copy they already render. Codex's combined Credits UI row becomes two scalar resources: `credits` and `creditValue`. A metric the app does not show is never a resource: Antigravity's separate "Gemini 4 Argon" weekly quota has no meter, so it has no key.
 
 ## Legacy usage response shape
 
@@ -238,7 +240,8 @@ with a valid token return **404**. The loopback server on port 6736 stays read-o
 `PUT /v1/layout` takes the whole `layout` object back, with the edits applied. It is guarded by
 `revision`: a body whose `revision` does not match the live layout is refused with **409**
 `{"error":"stale_revision"}`, so a phone holding an overnight snapshot cannot overwrite newer Mac edits.
-A malformed body returns **400**; a third menu-bar pin or an unknown metric returns **422**. A
+A malformed body returns **400**; a third menu-bar pin or an unknown metric returns **422**. A write
+carries each row's `enabled`, so a phone can switch a metric on or off on the Mac's dashboard. A
 successful write answers **200** with the layout as it now stands, and registers an undo step on the Mac,
 so ⌘Z still works after a change made from the phone.
 When the Mac has an active Tailscale IPv4 address, the pairing QR code and link include it as an

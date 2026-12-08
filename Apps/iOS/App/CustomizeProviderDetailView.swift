@@ -22,8 +22,8 @@ struct CustomizeProviderDetailView: View {
     private static let space = "customize-metrics"
 
     private var provider: LimitsLayout.Provider? { model.layout?.provider(id: providerID) }
-    private var alwaysRows: [LimitsLayout.Row] { provider?.alwaysVisible ?? [] }
-    private var onDemandRows: [LimitsLayout.Row] { provider?.onDemand ?? [] }
+    private var alwaysRows: [LimitsLayout.Row] { provider?.rows(in: .always) ?? [] }
+    private var onDemandRows: [LimitsLayout.Row] { provider?.rows(in: .onDemand) ?? [] }
 
     var body: some View {
         ScrollView {
@@ -34,6 +34,10 @@ struct CustomizeProviderDetailView: View {
                 section("Always Visible", rows: alwaysRows, placement: .always)
                 section("On Demand", rows: onDemandRows, placement: .onDemand)
                 Text("Drag a metric by its handle to reorder it, or across the divider to move it behind the card's caret.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                Text("The switch shows or hides a metric on the dashboard, on both this phone and your Mac.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
@@ -98,6 +102,7 @@ struct CustomizeProviderDetailView: View {
                 .lineLimit(1)
             Spacer(minLength: 8)
             starButton(row)
+            enabledToggle(row)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 2)
@@ -130,6 +135,17 @@ struct CustomizeProviderDetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(row.pinned ? "Unstar \(row.title)" : "Star \(row.title)")
+    }
+
+    /// On/off for one metric on the shared dashboard, the phone's copy of the Mac's Customize switch.
+    /// A metric that is off stays listed here and on the Mac, so either side can turn it back on.
+    private func enabledToggle(_ row: LimitsLayout.Row) -> some View {
+        Toggle("", isOn: Binding(
+            get: { row.isOnDashboard },
+            set: { isOn in model.edit { $0.setRowEnabled(isOn, rowID: row.id, in: providerID) } }
+        ))
+        .labelsHidden()
+        .accessibilityLabel(row.isOnDashboard ? "Hide \(row.title)" : "Show \(row.title)")
     }
 
     private func emptyDropZone(placement: LimitsLayout.Row.Placement) -> some View {

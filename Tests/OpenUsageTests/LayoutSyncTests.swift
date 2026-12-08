@@ -58,6 +58,20 @@ final class LayoutSyncTests: XCTestCase {
         XCTAssertEqual(cursor.rows.map(\.id).count, 4)
     }
 
+    /// A metric the user hid on the Mac must not draw on the phone, but it still has to reach the
+    /// phone's Customize list so it can be turned back on. Regression: the phone drew rows the Mac's
+    /// dashboard never showed (a hidden "Devin Daily", an "Argon Weekly" with no data).
+    func testHiddenMetricTravelsToThePhoneButStaysOffTheDashboard() throws {
+        let fixture = try Fixture(now: now, week: week)
+        fixture.store.setMetricEnabled("claude.extra", false)
+
+        let claude = try XCTUnwrap(fixture.layout.providers.first { $0.id == "claude" })
+        let extra = try XCTUnwrap(claude.rows.first { $0.id == "claude.extra" })
+        XCTAssertFalse(extra.isOnDashboard)
+        XCTAssertFalse(claude.alwaysVisible.contains { $0.id == "claude.extra" })
+        XCTAssertEqual(claude.rows(in: .always).map(\.id), ["claude.session", "claude.extra", "claude.today"])
+    }
+
     // MARK: - Writes
 
     func testWriteAppliesOrderPlacementPinsEnablementAndSettings() throws {
@@ -96,6 +110,27 @@ final class LayoutSyncTests: XCTestCase {
         XCTAssertEqual(fixture.enablement.isEnabled(write.providers[0].id), enabledBefore)
     }
 
+    /// The phone's Customize switch reaches the Mac: turning a metric off removes it from the Mac's
+    /// dashboard without losing its place, and turning it back on puts it back in that place.
+    func testWriteTurnsAMetricOffAndBackOn() throws {
+        let fixture = try Fixture(now: now, week: week)
+        var write = fixture.layout
+        let index = try XCTUnwrap(write.providers[0].rows.firstIndex { $0.id == "claude.extra" })
+        write.providers[0].rows[index].enabled = false
+
+        guard case .applied(let hidden) = fixture.apply(write) else { return XCTFail("expected applied") }
+        XCTAssertFalse(fixture.store.isMetricEnabled("claude.extra"))
+        XCTAssertFalse(hidden.providers[0].alwaysVisible.contains { $0.id == "claude.extra" })
+
+        var restore = hidden
+        let restoreIndex = try XCTUnwrap(restore.providers[0].rows.firstIndex { $0.id == "claude.extra" })
+        restore.providers[0].rows[restoreIndex].enabled = true
+
+        guard case .applied(let shown) = fixture.apply(restore) else { return XCTFail("expected applied") }
+        XCTAssertTrue(fixture.store.isMetricEnabled("claude.extra"))
+        XCTAssertEqual(shown.providers[0].alwaysVisible.map(\.id), ["claude.session", "claude.extra", "claude.today"])
+    }
+
     func testThirdPinIsRefusedBeforeAnyMutation() throws {
         let fixture = try Fixture(now: now, week: week)
         var write = fixture.layout
@@ -128,6 +163,24 @@ final class LayoutSyncTests: XCTestCase {
         )
         let decoded = try LimitsSnapshot.decode(from: try snapshot.encode())
         XCTAssertEqual(decoded.layout, fixture.layout)
+    }
+
+    /// A layout from a Mac that predates the per-metric flag carries no `enabled`: every row it sent
+    /// is one it drew, so the phone must keep drawing them.
+    func testRowWithoutEnabledFlagReadsAsShown() throws {
+        let json = #"""
+        {"schema":"openusage.limits.v1","generatedAt":"2026-12-07T00:00:00.000Z","providers":{},"errors":[],
+         "layout":{"revision":3,"settings":{"meterStyle":"used","resetDisplay":"relative","alwaysShowPacing":false},
+         "providers":[{"id":"devin","displayName":"Devin","enabled":true,"expanded":false,
+         "rows":[{"id":"devin.daily","title":"Daily","placement":"onDemand","pinned":false,"kind":"meter","warningFlame":false,"headline":"—"},
+                 {"id":"devin.weekly","title":"Weekly","placement":"always","pinned":true,"kind":"meter","warningFlame":false,"enabled":false,"headline":"90% left"}]}]}}
+        """#
+        let layout = try XCTUnwrap(try LimitsSnapshot.decode(from: Data(json.utf8)).layout)
+        let provider = try XCTUnwrap(layout.providers.first)
+
+        XCTAssertEqual(provider.onDemand.map(\.id), ["devin.daily"])
+        XCTAssertTrue(provider.alwaysVisible.isEmpty)
+        XCTAssertEqual(provider.rows(in: .always).map(\.id), ["devin.weekly"])
     }
 
     func testPayloadWithoutLayoutStillDecodes() throws {

@@ -35,6 +35,7 @@ enum LocalLayoutAPI {
                             data: data.data(for: descriptor),
                             placement: store.expandedMetricIDs.contains(descriptor.id) ? .onDemand : .always,
                             pinned: store.isPinned(descriptor.id),
+                            enabled: store.isMetricEnabled(descriptor.id),
                             now: now
                         )
                     }
@@ -48,6 +49,7 @@ enum LocalLayoutAPI {
         data: WidgetData,
         placement: LimitsLayout.Row.Placement,
         pinned: Bool,
+        enabled: Bool,
         now: Date
     ) -> LimitsLayout.Row {
         var row = LimitsLayout.Row(
@@ -55,6 +57,7 @@ enum LocalLayoutAPI {
             title: data.title,
             placement: placement,
             pinned: pinned,
+            enabled: enabled,
             kind: .text
         )
 

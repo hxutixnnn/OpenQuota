@@ -25,7 +25,9 @@ the phone renders it, so the two screens can't disagree about a number.
 
 - The header shows how the data arrived: `Wi-Fi · Live`, `Tailscale · Live`, or `Offline · 12m ago` for the saved copy, plus how many providers are active or depleted.
 - A quota at 0% left turns red with a flame, so it never looks blank.
-- Tap a card's caret to open its On Demand rows (Usage Trend, spend history, balances) exactly as the Mac does; the camera button turns a card into a picture (no tokens or account details) you can share or save.
+- Tap a card's caret to open its On Demand rows (Usage Trend, spend history, balances) exactly as the Mac does. Opening and closing cards is a phone-only preference: doing it here does not move the Mac's popover, and the Mac's carets stay where they are.
+- Tap a card or a row to jump straight to that provider's Customize detail. Press and hold anything for the Mac's right-click menu: hide a row or a whole provider, star a row for the menu bar, refresh the provider, or open Customize. The camera button turns a card into a picture (no tokens or account details) you can share or save.
+- Drag a card's header to reorder providers; the new order is saved to the Mac.
 - The refresh button on a home-screen widget fetches fresh data.
 - Provider icons are generated from the Mac app's icons: run `script/ios_sync_icons.sh` after they change (the install script does it for you).
 
@@ -33,9 +35,12 @@ the phone renders it, so the two screens can't disagree about a number.
 
 **Customize** on the phone edits the Mac's layout, and the Mac's Customize edits the phone's: one
 arrangement, synced both ways. Turn a provider off on either side and it stops being fetched; drag to
-reorder; in a provider's detail, drag a metric across the Always Visible / On Demand divider; star up to
-two metrics per provider for the menu bar. The three display settings — Used/Left, countdown or exact
-reset time, and always-show-pacing — are the same settings, so flipping one changes both screens.
+reorder; in a provider's detail, drag a metric across the Always Visible / On Demand divider, switch a
+metric on or off, and star up to two metrics per provider for the menu bar. A metric that is off stays
+in both Customize lists, so either side can turn it back on, and it is never drawn on the dashboard.
+Cards' open/closed state is the one exception: each device remembers its own.
+The three display settings — Used/Left, countdown or exact reset time, and always-show-pacing — are the
+same settings, so flipping one changes both screens.
 
 Each edit is saved to the Mac immediately. If the Mac's layout changed since the phone last fetched it,
 the write is refused rather than overwriting the newer arrangement: the phone pulls the current layout and

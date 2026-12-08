@@ -23,14 +23,6 @@ extension LimitsLayout {
         return true
     }
 
-    @discardableResult
-    mutating func setExpanded(_ expanded: Bool, for providerID: String) -> Bool {
-        guard let index = providers.firstIndex(where: { $0.id == providerID }),
-              providers[index].expanded != expanded else { return false }
-        providers[index].expanded = expanded
-        return true
-    }
-
     /// Drag-to-reorder for the provider list. `targetID` is the provider the dragged one goes above;
     /// nil drops it at the end.
     @discardableResult
@@ -84,6 +76,17 @@ extension LimitsLayout {
               let rowIndex = providers[providerIndex].rows.firstIndex(where: { $0.id == rowID }),
               providers[providerIndex].rows[rowIndex].pinned != pinned else { return false }
         providers[providerIndex].rows[rowIndex].pinned = pinned
+        return true
+    }
+
+    /// Turns one metric on or off on the shared dashboard. Like the Mac's Customize switch: a metric
+    /// that is off stays in this list (and in the Mac's), so it can be turned back on from either side.
+    @discardableResult
+    mutating func setRowEnabled(_ enabled: Bool, rowID: String, in providerID: String) -> Bool {
+        guard let providerIndex = providers.firstIndex(where: { $0.id == providerID }),
+              let rowIndex = providers[providerIndex].rows.firstIndex(where: { $0.id == rowID }),
+              providers[providerIndex].rows[rowIndex].isOnDashboard != enabled else { return false }
+        providers[providerIndex].rows[rowIndex].enabled = enabled
         return true
     }
 

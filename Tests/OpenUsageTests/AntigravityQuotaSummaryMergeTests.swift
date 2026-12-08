@@ -26,13 +26,15 @@ final class AntigravityQuotaSummaryMergeTests: XCTestCase {
         XCTAssertNil(AntigravityUsageMapper.parseQuotaSummaries([Data("{}".utf8)]))
     }
 
-    func testMergedSummariesTakeTheMostConsumedArgon() {
+    /// Argon has no meter: Google's separate "Gemini 4 Argon" group must never produce a line, and its
+    /// presence must not disturb the four shared pools it arrives with.
+    func testArgonGroupIsIgnored() {
         let argon = { (fraction: Double) in
-            #"{"groups":[{"displayName":"Gemini 4 Argon","buckets":[{"bucketId":"gemini-argon-wtu-weekly","window":"weekly","remainingFraction":\#(fraction)}]}]}"#
+            #"{"groups":[{"displayName":"Gemini 4 Argon","buckets":[{"bucketId":"gemini-argon-wtu-weekly","window":"weekly","remainingFraction":\#(fraction)}]},{"buckets":[{"bucketId":"gemini-5h","remainingFraction":1}]}]}"#
         }
         let lines = AntigravityUsageMapper.parseQuotaSummaries([Data(argon(0.6).utf8), Data(argon(0.1).utf8)])
-        XCTAssertEqual(lines?.map(\.label), ["Argon Weekly"], "two hosts' Argon groups must not read as an ambiguous bucket")
-        XCTAssertEqual(lines?.map { used($0) }, [90])
+        XCTAssertEqual(lines?.map(\.label), ["Session"], "only the shared pool is a meter")
+        XCTAssertEqual(lines?.map { used($0) }, [0])
     }
 
     /// 2026-12-06: the weekly window reset while `cloudcode-pa` still served the previous window
@@ -59,18 +61,6 @@ final class AntigravityQuotaSummaryMergeTests: XCTestCase {
         let lines = AntigravityUsageMapper.parseQuotaSummaries([Data(production.utf8), Data(daily.utf8)], now: now)
         XCTAssertEqual(lines?.map { used($0) }, [50],
                        "a two-second host skew is the same window, so the smaller fraction still wins")
-    }
-
-    func testMergedSummariesPreferTheNewestArgonWindow() {
-        let argon = { (fraction: Double, reset: String) in
-            #"{"groups":[{"displayName":"Gemini 4 Argon","buckets":[{"bucketId":"gemini-argon-wtu-weekly","window":"weekly","remainingFraction":\#(fraction),"resetTime":"\#(reset)"}]}]}"#
-        }
-        let now = OpenUsageISO8601.date(from: "2026-12-08T10:00:00Z")!
-        let lines = AntigravityUsageMapper.parseQuotaSummaries([
-            Data(argon(0.6, "2026-12-08T09:32:51Z").utf8),
-            Data(argon(1, "2026-12-13T04:01:41Z").utf8)
-        ], now: now)
-        XCTAssertEqual(lines?.map { used($0) }, [0])
     }
 
     /// 2026-12-08: production and daily both reported still-active windows, but with reset times hours
