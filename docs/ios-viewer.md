@@ -49,10 +49,18 @@ Add an optional Tailscale host so the app and widgets keep working off your Wi-F
 
 ## Widgets
 
-- Small: ring with the tightest quota of one provider (percent only, no icon inside the ring). A fully used quota turns red and reads "empty".
-- Medium: up to four providers in a grid (All Providers, the default), or the three tightest bars of one provider if you pick it in Edit Widget.
-- Lock screen: circular gauge with a provider monogram, and rectangular (two linear gauges).
-- Long-press the widget, then Edit Widget to choose the provider; leave it empty for all providers (small and lock-screen widgets then use the first one).
+There are two Home Screen widgets, so Edit Widget only shows up where it is useful.
+
+**OpenQuota (squared and lock screen)**
+- Long-press, then Edit Widget: pick the **Provider** (empty follows the first one) and **Trackers**: 1, 2 or 3 (the default is 1).
+- 1 tracker draws a ring with the percentage inside. A provider with only one tracker always draws the ring. With 2 or 3 trackers it draws bars instead, never rings: 2 trackers show title, percentage, bar and reset countdown; 3 trackers drop the countdown so they all fit. When a provider has more trackers than you ask for, the tightest ones are shown.
+- A fully used quota turns red and reads "empty". The lock screen widgets are a circular gauge and a rectangular one with two gauges.
+
+**OpenQuota Overview (rectangular)**
+- It has no Edit Widget sheet. Set it up in the app: **Customize, then Rectangular Widget**. The screen has a live preview and saves straight to the widget.
+- **Combine** shows up to four providers in a grid, in your Customize order, with a `4 of N` badge when more are on. By default it picks the first four with a percentage meter; the toggles let you choose. A provider that only counts something (no percentage) shows its number, a dashed bar and what it counts.
+- **Focus** shows one provider's bars: how many trackers (1, 2, 3 or All) and whether to show reset countdowns.
+- Widgets placed with an earlier build as medium "OpenQuota" widgets are gone: add the Overview widget instead.
 
 ## Install on your iPhone
 

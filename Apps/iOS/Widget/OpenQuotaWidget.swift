@@ -4,7 +4,10 @@ import WidgetKit
 
 @main
 struct OpenQuotaWidgetBundle: WidgetBundle {
-    var body: some Widget { OpenQuotaWidget() }
+    var body: some Widget {
+        OpenQuotaWidget()
+        OpenQuotaOverviewWidget()
+    }
 }
 
 struct ProviderEntity: AppEntity {
@@ -29,11 +32,23 @@ struct ProviderQuery: EntityQuery {
     }
 }
 
+enum TrackerCount: Int, AppEnum {
+    case one = 1, two, three
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Trackers"
+    static let caseDisplayRepresentations: [TrackerCount: DisplayRepresentation] = [
+        .one: DisplayRepresentation(title: "1 Tracker", subtitle: "Circle Ring"),
+        .two: DisplayRepresentation(title: "2 Trackers", subtitle: "Bars"),
+        .three: DisplayRepresentation(title: "3 Trackers", subtitle: "Bars (Max)")
+    ]
+}
+
 struct SelectProviderIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Provider"
     static let description = IntentDescription("Choose which provider this widget shows.")
 
-    @Parameter(title: "Provider", description: "Leave empty to show all providers.") var provider: ProviderEntity?
+    @Parameter(title: "Provider", description: "Leave empty to show the first provider.") var provider: ProviderEntity?
+    @Parameter(title: "Trackers", description: "A provider with one tracker always shows a ring.", default: .one) var trackers: TrackerCount
 }
 
 struct RefreshQuotaIntent: AppIntent {
@@ -49,10 +64,12 @@ struct RefreshQuotaIntent: AppIntent {
 
 struct QuotaEntry: TimelineEntry {
     let date: Date
-    /// The provider the widget was configured for; nil means "All Providers".
+    /// The provider the widget was configured for; nil follows the first provider.
     let provider: ProviderRows?
     /// Visible providers in the user's order.
     let providers: [ProviderRows]
+    /// How many quota trackers the squared widget shows (1 draws the ring, 2 and 3 draw bars).
+    var trackers = 1
     let loaded: LoadedSnapshot?
     let error: LimitsError?
 }
@@ -84,7 +101,7 @@ struct QuotaProvider: AppIntentTimelineProvider {
         let layout = loaded?.snapshot.layout ?? SharedStore.cachedLayout
         let all = loaded?.snapshot.widgetProviders(layout: layout) ?? []
         let chosen = all.first { $0.id == configuration.provider?.id }
-        return QuotaEntry(date: .now, provider: chosen, providers: all, loaded: loaded, error: error)
+        return QuotaEntry(date: .now, provider: chosen, providers: all, trackers: configuration.trackers.rawValue, loaded: loaded, error: error)
     }
 }
 
@@ -95,7 +112,7 @@ struct OpenQuotaWidget: Widget {
                 .containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("OpenQuota")
-        .description("Your AI quota at a glance. Pick a provider, or leave it empty for all.")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+        .description("One provider's quota on a square or lock screen widget. Choose 1 to 3 trackers.")
+        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular])
     }
 }
