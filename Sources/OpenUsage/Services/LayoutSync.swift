@@ -4,9 +4,11 @@ import OpenQuotaCore
 /// Applies a phone-originated `PUT /v1/layout` to the Mac's live stores.
 ///
 /// Everything the phone can change here is something the Mac's own UI can change: provider order,
-/// enablement, open cards, each metric's Always Visible / On Demand section, its order, its menu-bar
-/// pin, and the three display settings that change a row's wording. The write carries the revision it
-/// was based on; a mismatch means the Mac moved on and the phone must refetch instead of clobbering.
+/// provider enablement, each metric's on/off switch, its Always Visible / On Demand section, its order,
+/// its menu-bar pin, and the three display settings that change a row's wording. A card's open/closed
+/// state is deliberately *not* one of them: each device keeps its own carets.
+/// The write carries the revision it was based on; a mismatch means the Mac moved on and the phone
+/// must refetch instead of clobbering.
 @MainActor
 enum LayoutSync {
     enum Outcome {
@@ -68,16 +70,17 @@ enum LayoutSync {
         if enablement.isEnabled(provider.id) != provider.enabled {
             enablement.setEnabled(provider.enabled, for: provider.id)
         }
-        if store.isProviderExpanded(provider.id) != provider.expanded {
-            store.setProviderExpanded(provider.expanded, for: provider.id)
-        }
-
         let orderedIDs = provider.rows.map(\.id)
         if store.metricOrder(for: provider.id) != orderedIDs {
             store.metricOrderByProvider[provider.id] = orderedIDs
         }
 
         for row in provider.rows {
+            // Enablement first: turning a metric on places it, and the Mac's fresh-metric rule may
+            // drop it On Demand, so the phone's own placement for this write is applied after it.
+            if store.isMetricEnabled(row.id) != row.isOnDashboard {
+                store.setMetricEnabled(row.id, row.isOnDashboard)
+            }
             let isOnDemand = store.expandedMetricIDs.contains(row.id)
             switch (row.placement, isOnDemand) {
             case (.onDemand, false): store.expandedMetricIDs.insert(row.id)

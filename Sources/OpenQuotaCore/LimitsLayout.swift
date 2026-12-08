@@ -54,8 +54,18 @@ public struct LimitsLayout: Codable, Hashable, Sendable {
             self.rows = rows
         }
 
-        public var alwaysVisible: [Row] { rows.filter { $0.placement == .always } }
-        public var onDemand: [Row] { rows.filter { $0.placement == .onDemand } }
+        /// The rows the Mac's dashboard draws above the caret.
+        public var alwaysVisible: [Row] { rows(in: .always).filter(\.isOnDashboard) }
+        /// The rows the Mac's dashboard draws behind the caret.
+        public var onDemand: [Row] { rows(in: .onDemand).filter(\.isOnDashboard) }
+
+        /// Every row in one section, hidden metrics included — what Customize lists and edits. The
+        /// dashboard uses `alwaysVisible`/`onDemand`; a metric hidden on the Mac must never draw on
+        /// the phone, but it still has to appear in both Customize screens so it can be turned back
+        /// on.
+        public func rows(in placement: Row.Placement) -> [Row] {
+            rows.filter { $0.placement == placement }
+        }
     }
 
     /// One dashboard row. `kind` decides the anatomy; the strings are exactly what the Mac shows.
@@ -81,6 +91,10 @@ public struct LimitsLayout: Codable, Hashable, Sendable {
         public var title: String
         public var placement: Placement
         public var pinned: Bool
+        /// Whether the Mac draws this metric on its dashboard (`LayoutStore.isMetricEnabled`). A
+        /// hidden metric still travels so the phone's Customize can list it and turn it back on.
+        /// Absent from Macs that predate the flag, which only ever published rows they drew.
+        public var enabled: Bool?
         public var kind: Kind
         /// Meter fill, already mode-aware (Used view fills from used, Left view from remaining).
         public var fill: Double?
@@ -103,8 +117,13 @@ public struct LimitsLayout: Codable, Hashable, Sendable {
         /// Source note under a sparkline.
         public var note: String?
 
+        /// True when the Mac draws this row on its dashboard. A Mac that predates `enabled` only ever
+        /// published rows it drew, so a missing flag reads as shown.
+        public var isOnDashboard: Bool { enabled ?? true }
+
         public init(
-            id: String, title: String, placement: Placement, pinned: Bool, kind: Kind,
+            id: String, title: String, placement: Placement, pinned: Bool, enabled: Bool? = nil,
+            kind: Kind,
             fill: Double? = nil, severity: String? = nil, tick: Double? = nil,
             headline: String? = nil, warning: String? = nil, warningFlame: Bool = false,
             trailing: String? = nil, subtitle: String? = nil,
@@ -114,6 +133,7 @@ public struct LimitsLayout: Codable, Hashable, Sendable {
             self.title = title
             self.placement = placement
             self.pinned = pinned
+            self.enabled = enabled
             self.kind = kind
             self.fill = fill
             self.severity = severity

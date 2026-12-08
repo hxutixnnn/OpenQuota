@@ -272,7 +272,7 @@ final class LocalLimitsAPITests: XCTestCase {
     }
 
     @MainActor
-    func testAntigravityArgonWeeklyExportsSeparatelyAndIsOmittedWhenAbsent() throws {
+    func testAntigravityWeeklyExportsSeparatelyAndIsOmittedWhenAbsent() throws {
         let descriptors = AntigravityProvider().widgetDescriptors
         let reset = OpenUsageISO8601.date(from: "2026-07-20T01:39:30.000Z")!
         var snapshot = ProviderSnapshot(
@@ -280,25 +280,25 @@ final class LocalLimitsAPITests: XCTestCase {
             displayName: "Antigravity",
             plan: "Pro",
             lines: [
+                .progress(label: "Session", used: 40, limit: 100, format: .percent,
+                          periodDurationMs: MetricPeriod.sessionMs),
                 .progress(label: "Weekly", used: 10, limit: 100, format: .percent,
-                          periodDurationMs: MetricPeriod.weekMs),
-                .progress(label: "Argon Weekly", used: 75, limit: 100, format: .percent,
                           resetsAt: reset, periodDurationMs: MetricPeriod.weekMs)
             ],
             refreshedAt: fetchedAt
         )
-        let argon = try limitResource("argonWeekly", snapshot: snapshot, descriptors: descriptors)
-        let gemini = try limitResource("geminiWeekly", snapshot: snapshot, descriptors: descriptors)
+        let weekly = try limitResource("geminiWeekly", snapshot: snapshot, descriptors: descriptors)
+        let session = try limitResource("geminiSession", snapshot: snapshot, descriptors: descriptors)
 
-        XCTAssertEqual(argon["unit"] as? String, "percent")
-        XCTAssertEqual(argon["used"] as? Double, 75)
-        XCTAssertEqual(argon["remaining"] as? Double, 25)
-        XCTAssertEqual(argon["windowSeconds"] as? Double, 604_800)
-        XCTAssertEqual(argon["resetsAt"] as? String, OpenUsageISO8601.string(from: reset))
-        XCTAssertEqual(gemini["used"] as? Double, 10)
+        XCTAssertEqual(weekly["unit"] as? String, "percent")
+        XCTAssertEqual(weekly["used"] as? Double, 10)
+        XCTAssertEqual(weekly["remaining"] as? Double, 90)
+        XCTAssertEqual(weekly["windowSeconds"] as? Double, 604_800)
+        XCTAssertEqual(weekly["resetsAt"] as? String, OpenUsageISO8601.string(from: reset))
+        XCTAssertEqual(session["used"] as? Double, 40)
 
-        // Older endpoints or accounts without the separate quota retain their existing resources.
-        snapshot.lines.removeAll { $0.label == "Argon Weekly" }
+        // Whatever the mapper omits never becomes a resource: a line-less meter is absent, not zero.
+        snapshot.lines.removeAll { $0.label == "Session" }
         let state = makeState(snapshot: snapshot, descriptors: descriptors)
         let root = try json(LocalUsageAPI.respond(method: "GET", path: "/v1/limits", state: state).body)
         let provider = try XCTUnwrap((root["providers"] as? [String: Any])?["antigravity"] as? [String: Any])
@@ -357,7 +357,7 @@ final class LocalLimitsAPITests: XCTestCase {
             "claude": ["session", "weekly", "sonnet", "fable", "extraUsage", "rateLimitResets"],
             "codex": ["session", "weekly", "spark", "sparkWeekly", "credits", "creditValue", "rateLimitResets"],
             "cursor": ["totalUsage", "grokBot", "autoUsage", "apiUsage", "onDemand", "requests", "credits"],
-            "antigravity": ["geminiSession", "geminiWeekly", "argonWeekly", "nonGeminiSession", "nonGeminiWeekly"],
+            "antigravity": ["geminiSession", "geminiWeekly", "nonGeminiSession", "nonGeminiWeekly"],
             "abacus": ["monthlyCredits"],
             "copilot": ["premiumCredits", "extraUsage", "orgCredits", "orgSpend", "chat", "completions"],
             "devin": ["daily", "weekly", "extraUsageBalance"],

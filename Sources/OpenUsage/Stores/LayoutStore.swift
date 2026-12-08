@@ -367,9 +367,10 @@ final class LayoutStore {
         persistence.saveExpandOnEnable(defaultExpandedOnEnableIDs)
     }
 
+    /// The popover's carets are this Mac's own view state: a phone never writes them and never needs
+    /// to refetch because one moved, so this deliberately does not bump the layout revision.
     private func persistExpandedProviders() {
         persistence.saveExpandedProviders(expandedProviderIDs)
-        bumpLayoutRevision()
     }
 
     // MARK: - Mutations

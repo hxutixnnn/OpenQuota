@@ -13,6 +13,7 @@ enum SharedStore {
     private static let fetchedAtKey = "fetchedAt"
     private static let routeKey = "lastLiveRoute"
     private static let layoutKey = "layout"
+    private static let expandedProvidersKey = "expandedProviders"
     private static let rectangularKey = "rectangularWidget"
 
     // UserDefaults is thread-safe; the suite is only nil when the entitlement is missing.
@@ -51,6 +52,16 @@ enum SharedStore {
 
     static func cacheLayout(_ layout: LimitsLayout) {
         defaults.set(try? JSONEncoder().encode(layout), forKey: layoutKey)
+    }
+
+    /// Which cards the phone has open, by provider id. Card expansion is a per-device preference: the
+    /// Mac's caret state is the Mac's, so this never travels with a layout write.
+    static var expandedProviders: [String: Bool] {
+        get {
+            defaults.data(forKey: expandedProvidersKey)
+                .flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) } ?? [:]
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: expandedProvidersKey) }
     }
 
     /// How the Home Screen rectangular (medium) widget looks; edited only inside the app.
