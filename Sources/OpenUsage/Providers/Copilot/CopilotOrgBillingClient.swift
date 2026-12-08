@@ -10,12 +10,14 @@ import Foundation
 struct CopilotOrgBillingClient: Sendable {
     static let userOrgsURL = "https://api.github.com/user/orgs?per_page=100"
 
-    static func usageSummaryURL(org: String) -> URL? {
+    static func userOrgsURL(apiBase: String) -> String { "\(apiBase)/user/orgs?per_page=100" }
+
+    static func usageSummaryURL(org: String, apiBase: String = "https://api.github.com") -> URL? {
         // Org slugs are alphanumeric-plus-hyphen, but encode defensively before splicing into the path.
         guard let encoded = org.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
             return nil
         }
-        return URL(string: "https://api.github.com/orgs/\(encoded)/settings/billing/usage/summary")
+        return URL(string: "\(apiBase)/orgs/\(encoded)/settings/billing/usage/summary")
     }
 
     var http: any HTTPClient
@@ -25,16 +27,16 @@ struct CopilotOrgBillingClient: Sendable {
     }
 
     /// The organizations the token's user belongs to (first page, 100 max — plenty for this purpose).
-    func fetchUserOrgs(token: String) async throws -> HTTPResponse {
-        guard let url = URL(string: Self.userOrgsURL) else {
+    func fetchUserOrgs(token: String, apiBase: String = "https://api.github.com") async throws -> HTTPResponse {
+        guard let url = URL(string: Self.userOrgsURL(apiBase: apiBase)) else {
             throw CopilotUsageError.invalidResponse
         }
         return try await send(url: url, token: token)
     }
 
     /// Month-to-date billing usage summary for one organization.
-    func fetchUsageSummary(org: String, token: String) async throws -> HTTPResponse {
-        guard let url = Self.usageSummaryURL(org: org) else {
+    func fetchUsageSummary(org: String, token: String, apiBase: String = "https://api.github.com") async throws -> HTTPResponse {
+        guard let url = Self.usageSummaryURL(org: org, apiBase: apiBase) else {
             throw CopilotUsageError.invalidResponse
         }
         return try await send(url: url, token: token)

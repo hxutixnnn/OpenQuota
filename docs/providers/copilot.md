@@ -2,6 +2,8 @@
 
 Tracks your GitHub Copilot quota using a GitHub token that Copilot tooling already left on your machine. No login flow, no browser cookies.
 
+Each GitHub account you are signed in to gets its own Copilot card (for example a personal account and a work account), with separate limits. With a single account you keep the plain **Copilot** card.
+
 ## What it tracks
 
 | Metric | Meaning |
@@ -35,8 +37,17 @@ A dollar credit figure (e.g. "$12 of $15 used") isn't shown: GitHub only exposes
 Checked in this order (prompt-free files first, Keychain last):
 
 1. Copilot editor token: `~/.config/github-copilot/apps.json` (older `hosts.json`) — written by the VS Code / JetBrains / Neovim Copilot plugins.
-2. GitHub CLI config: `~/.config/gh/hosts.yml` (`oauth_token`), when `gh` stores its token in a file.
-3. GitHub CLI Keychain item (service `gh:github.com`), when `gh` stores its token in the system keyring.
+2. GitHub CLI config: `~/.config/gh/hosts.yml` (`oauth_token`, per account), when `gh` stores its token in a file.
+3. GitHub CLI Keychain item (service `gh:github.com`, account = login), when `gh` stores its token in the system keyring.
+
+### Several accounts
+
+OpenQuota reads every account it can find, not just the first: each `users:` entry in `~/.config/gh/hosts.yml`, whose token is either written inline or kept in the Keychain (service `gh:<host>`, account = the GitHub login), plus the accounts in the Copilot editor files. An account found in more than one place shows once. A token is only ever used for its own account: the `oauth_token` at the top of a `hosts.yml` host block belongs to the active `gh` user and is never lent to another login.
+
+- Once a second account is found, each account gets a card named `Copilot: <login>` (`Copilot: <login> (<host>)` for an enterprise host). The account the single card used to show keeps the original card, so its layout, pinned metrics, and cached organization stay put; any other account gets its own card and metrics.
+- GitHub Enterprise Cloud hosts (`*.ghe.com`) are supported and use that host's own API (`https://api.<host>`). Self-hosted GitHub Enterprise Server hosts are ignored.
+- A token with no known login (an editor entry without a `user`) can't be told apart from other accounts, so it only works while it is the only account.
+- Restart OpenQuota after signing in to or out of an account.
 
 ### Setup
 

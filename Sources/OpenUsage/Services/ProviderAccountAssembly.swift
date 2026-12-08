@@ -20,10 +20,14 @@ struct ClaudeAccountCard: Equatable, Sendable {
 struct ProviderAccountAssembly {
     /// Card id → the account identity signed in there this launch. Phase 1 observes only default
     /// homes, so the keys are the bare family ids; a family whose identity didn't resolve is absent.
-    let identityKeysByCard: [String: String]
+    private(set) var identityKeysByCard: [String: String]
     var claudeCards: [ClaudeAccountCard] = []
     var codex = CodexAccountDiscovery()
     var codexCards: [CodexAccountCard] { codex.cards }
+    /// One card per GitHub account once a second Copilot account is known; empty keeps the plain `copilot` card.
+    var copilotCards: [CopilotAccountCard] = []
+
+    mutating func setIdentityKey(_ key: String, forCard id: String) { identityKeysByCard[id] = key }
 
     /// `waitsForLoginShell`: true for the menu-bar app (a Finder/Dock launch inherits no shell
     /// exports, so the pass leans on the login-shell layers), false for the one-shot CLI (a terminal
@@ -57,7 +61,8 @@ struct ProviderAccountAssembly {
                 environment: ProcessEnvironmentReader(blocksOnShellCapture: false)
             ),
             accountsStore: ProviderAccountsStore(defaults: defaults),
-            families: families
+            families: families,
+            copilotAuth: CopilotAuthStore()
         )
         let assemblyDurationMS = Int((ProcessInfo.processInfo.systemUptime - assemblyStartedAt) * 1_000)
         AppLog.info(.config, "account assembly duration: \(assemblyDurationMS) ms")
@@ -80,6 +85,7 @@ struct ProviderAccountAssembly {
         observer: DefaultAccountObserver,
         accountsStore: ProviderAccountsStore,
         families: Set<String> = ProviderAccountID.families,
+        copilotAuth: CopilotAuthStore? = nil,
         listCodexHomeDirectories: @escaping @Sendable (String) -> [String] = CodexHomeScanner.listSubdirectories,
         desktop: ClaudeDesktopAuthStore? = nil,
         listDesktopOrganizationDirectories: @escaping @Sendable (URL) -> [String] = { root in
@@ -101,9 +107,14 @@ struct ProviderAccountAssembly {
             families: families,
             listCodexHomeDirectories: listCodexHomeDirectories,
             desktop: desktop,
-            listDesktopOrganizationDirectories: listDesktopOrganizationDirectories
+            listDesktopOrganizationDirectories: listDesktopOrganizationDirectories,
+            copilotAuth: copilotAuth
         )
-        return assemble(readout: readout, accountsStore: accountsStore)
+        var assembly = assemble(readout: readout, accountsStore: accountsStore)
+        if let accounts = readout.copilotAccounts {
+            assembly.applyCopilot(accounts, accountsStore: accountsStore)
+        }
+        return assembly
     }
 
     @MainActor

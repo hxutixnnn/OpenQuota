@@ -18,7 +18,7 @@ and the exact format printed by the `openquota` CLI.
 
 Returns the same envelope containing every provider the ID names. It works for disabled providers too.
 Matching is plain string comparison: an exact provider ID names that provider, and a family ID
-(`claude`, `codex`) names every account card of that family — with one account that's exactly the one
+(`claude`, `codex`, `copilot`) names every account card of that family — with one account that's exactly the one
 card. There is no aliasing or "pick the right account" logic; the same request always names the same
 providers.
 
