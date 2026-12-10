@@ -345,7 +345,26 @@ final class OpenCodeProviderTests: XCTestCase {
         XCTAssertNil(snapshot.errorCategory)
         XCTAssertNil(snapshot.plan)
         XCTAssertNil(snapshot.line(label: "Session"))
+        XCTAssertNil(snapshot.line(label: DeepSeekPeakHours.lineLabel))
         XCTAssertNotNil(snapshot.line(label: "Today"))
+    }
+
+    func testRefreshIncludesDeepSeekPeakLineWhenGoMetersLoad() async {
+        // 2026-07-13 is a Monday; 07:00 UTC sits inside the 06:00-10:00 peak window, so DeepSeek
+        // usage counts double toward the Go allowance until 10:00 UTC.
+        let peakNow = OpenUsageISO8601.date(from: "2026-07-13T07:00:00.000Z")!
+        let provider = OpenCodeProvider(
+            authStore: authStore(files: FakeFiles(["/oc/auth.json": authJSON])),
+            usageClient: okClient(),
+            usageScanner: OpenCodeUsageScanner(sqlite: OpenCodeFakeSQLite(), databasePaths: { [] }),
+            now: { peakNow }
+        )
+        let snapshot = await provider.refresh()
+        guard case let .badge(_, text, _, subtitle)? = snapshot.line(label: DeepSeekPeakHours.lineLabel) else {
+            return XCTFail("expected a DeepSeek Peak badge line")
+        }
+        XCTAssertEqual(text, "Peak · 2×")
+        XCTAssertEqual(subtitle, "Ends in 3h")
     }
 
     func testGeneric403FailsLoudly() async {

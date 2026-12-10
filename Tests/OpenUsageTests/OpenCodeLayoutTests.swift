@@ -2,9 +2,10 @@ import XCTest
 @testable import OpenUsage
 
 /// Locks OpenCode's default metric placement (owner-confirmed, consistent with every other provider):
-/// the three Go caps and the Usage Trend above the fold, the spend tiles below the caret, nothing pinned.
+/// the three Go caps, the DeepSeek Peak row, and the Usage Trend above the fold, the spend tiles below
+/// the caret, nothing pinned.
 final class OpenCodeLayoutTests: XCTestCase {
-    private let aboveFold = ["opencode.session", "opencode.weekly", "opencode.monthly", "opencode.trend"]
+    private let aboveFold = ["opencode.session", "opencode.weekly", "opencode.monthly", "opencode.peak", "opencode.trend"]
     private let belowCaret = ["opencode.today", "opencode.yesterday", "opencode.last30"]
 
     func testAllMetricsEnabledByDefault() {

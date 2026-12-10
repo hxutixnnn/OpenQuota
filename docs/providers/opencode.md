@@ -11,6 +11,7 @@ OpenCode's logs already on your Mac.
 | Session | Go usage in the rolling 5-hour window, as a percent, with the reset countdown |
 | Weekly | Go usage this week, as a percent (resets Monday UTC) |
 | Monthly | Go usage this billing cycle, as a percent |
+| DeepSeek Peak | Whether DeepSeek models are in a peak window right now (Go only): at peak they count 2× toward your Go allowance, off-peak 1×, with a countdown to the next flip |
 | Today / Yesterday / Last 30 Days | Local cost and tokens across all your OpenCode-hosted usage (Go + Zen) |
 | Usage Trend | A day-by-day sparkline of tokens over the last month |
 
@@ -50,6 +51,20 @@ While the rolling 5-hour session window has no usage in it, the Session row show
 the trailing label; hover explains that the session begins after your first message. Once the window is
 running the row shows the countdown to its reset — including when OpenCode's whole-percent numbers
 still read 0% because less than 1% has been used.
+
+## DeepSeek peak hours
+
+DeepSeek's prices double during peak hours, and OpenCode Go passes that through to your allowance:
+during peak, DeepSeek V4.1 Flash and V4 Pro requests count **2×** toward your Go session, weekly,
+and monthly caps; off-peak they count 1×. Peak runs **01:00-04:00 and 06:00-10:00 UTC, Monday
+through Friday**. Weekends are always off-peak. The **DeepSeek Peak** row shows the current state
+and counts down to the next flip. It only appears when your Go meters load — it describes Go
+allowance burn, not Zen pay-as-you-go billing.
+
+One gap: DeepSeek excludes Chinese public holidays from peak (the whole day bills off-peak), but
+the app follows the plain Monday-Friday UTC clock and carries no holiday calendar. On a Chinese
+public holiday that falls on a weekday, the row can read **Peak** while DeepSeek actually bills
+off-peak.
 
 ## Troubleshooting
 

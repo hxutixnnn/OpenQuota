@@ -89,6 +89,10 @@ final class OpenCodeProvider: ProviderRuntime {
                 .exportingLimit("weekly", unit: "percent"),
             .percent(id: "opencode.monthly", provider: provider, title: "Monthly")
                 .exportingLimit("monthly", unit: "percent"),
+            // DeepSeek peak status (2× Go burn at peak for its hosted models). Label shared with
+            // `DeepSeekPeakHours.line(at:)` so descriptor and line can't drift apart. No
+            // `exportingLimit`: the local API exports only the three Go percent meters.
+            .badge(id: "opencode.peak", provider: provider, title: DeepSeekPeakHours.lineLabel),
             .usageTrend(provider: provider)
                 .exportingHistory(
                     scope: .machineLocal,
@@ -138,7 +142,9 @@ final class OpenCodeProvider: ProviderRuntime {
         if let goKey {
             switch await fetchGoMeters(apiKey: goKey) {
             case .meters(let lines):
-                meterLines = lines
+                // The peak row describes Go allowance burn, so it rides along only when the Go
+                // meters loaded; Zen-only accounts never see a DeepSeek clock they don't pay by.
+                meterLines = lines + [DeepSeekPeakHours.line(at: refreshedAt)]
                 plan = "Go"
             case .noSubscription:
                 AppLog.info(LogTag.plugin("opencode"), "Go usage endpoint: no active subscription")
