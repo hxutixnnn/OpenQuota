@@ -50,7 +50,7 @@ enum DefaultLayout {
 
         "ollama.session", "ollama.weekly", "ollama.monthly", "ollama.purchasedCredits",
 
-        "opencode.session", "opencode.weekly", "opencode.monthly", "opencode.trend",
+        "opencode.session", "opencode.weekly", "opencode.monthly", "opencode.peak", "opencode.trend",
         "opencode.today", "opencode.yesterday", "opencode.last30",
 
         "openrouter.credits", "openrouter.balance",
@@ -138,8 +138,9 @@ enum DefaultLayout {
         // Nebius: Balance is the only row, so it stays above the fold — nothing sits below the caret.
         // Ollama: the plan meters stay above the fold; purchased credits sit below the caret.
         "ollama.purchasedCredits",
-        // OpenCode: the three Go caps (Session/Weekly/Monthly) and Usage Trend stay above the fold —
-        // matching every other provider — with the spend tiles (Today/Yesterday/Last 30 Days) below.
+        // OpenCode: the three Go caps (Session/Weekly/Monthly), the DeepSeek Peak row, and Usage
+        // Trend stay above the fold — matching every other provider — with the spend tiles
+        // (Today/Yesterday/Last 30 Days) below.
         "opencode.today", "opencode.yesterday", "opencode.last30",
         // OpenRouter: Credits meter + Balance stay above the fold; period spend and the per-key cap
         // sit below the caret.
