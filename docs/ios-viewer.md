@@ -27,7 +27,7 @@ the phone renders it, so the two screens can't disagree about a number.
 - A quota at 0% left turns red with a flame, so it never looks blank.
 - Tap a card's caret to open its On Demand rows (Usage Trend, spend history, balances) exactly as the Mac does. Opening and closing cards is a phone-only preference: doing it here does not move the Mac's popover, and the Mac's carets stay where they are.
 - Tap a card or a row to jump straight to that provider's Customize detail. Press and hold anything for the Mac's right-click menu: hide a row or a whole provider, star a row for the menu bar, refresh the provider, or open Customize. The camera button turns a card into a picture (no tokens or account details) you can share or save.
-- Drag a card's header to reorder providers; the new order is saved to the Mac.
+- Swipe on a card header to scroll. To reorder providers on iPhone, open **Menu**, then **Customize**, and drag a provider. The new order syncs to your Mac.
 - The refresh button on a home-screen widget fetches fresh data.
 - Provider icons are generated from the Mac app's icons: run `script/ios_sync_icons.sh` after they change (the install script does it for you).
 

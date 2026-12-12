@@ -42,6 +42,42 @@ final class MirrorScreenshots: XCTestCase {
         save("ios-display-settings")
     }
 
+    /// Use a fresh, writable stub with Abacus.AI and Antigravity first and enough cards to scroll.
+    @MainActor
+    func testProviderOrderChangesOnlyInCustomize() {
+        let first = app.staticTexts["Abacus.AI"]
+        let second = app.staticTexts["Antigravity"]
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        XCTAssertLessThan(first.frame.midY, second.frame.midY)
+        let startY = second.frame.midY
+        second.press(forDuration: 0.1, thenDragTo: first)
+        XCTAssertLessThan(second.frame.midY, startY - 20)
+        app.scrollViews.firstMatch.swipeDown()
+        XCTAssertLessThan(first.frame.midY, second.frame.midY)
+
+        openCustomize()
+        // iOS suffixes the grip label with the row subtitle ("Reorder Antigravity, 2 metrics").
+        func reorderGrip(_ provider: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder \(provider)")).firstMatch
+        }
+        let grip = reorderGrip("Antigravity"), target = reorderGrip("Abacus.AI")
+        guard grip.waitForExistence(timeout: 3), target.exists else {
+            print(app.debugDescription)
+            XCTFail("reorder grips not exposed in Customize")
+            return
+        }
+        grip.press(forDuration: 0.8, thenDragTo: target, withVelocity: 150, thenHoldForDuration: 0.5)
+        sleep(2)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertLessThan(second.frame.midY, first.frame.midY)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        XCTAssertTrue(second.exists)
+        XCTAssertLessThan(second.frame.midY, first.frame.midY)
+    }
+
     func testEdits() {
         openCustomize()
         let cursor = app.switches["Enable Cursor"]

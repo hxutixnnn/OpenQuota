@@ -23,24 +23,6 @@ extension LimitsLayout {
         return true
     }
 
-    /// Drag-to-reorder for the provider list. `targetID` is the provider the dragged one goes above;
-    /// nil drops it at the end.
-    @discardableResult
-    mutating func moveProvider(_ providerID: String, before targetID: String?) -> Bool {
-        guard providerID != targetID,
-              let from = providers.firstIndex(where: { $0.id == providerID }) else { return false }
-        var reordered = providers
-        let provider = reordered.remove(at: from)
-        if let targetID, let to = reordered.firstIndex(where: { $0.id == targetID }) {
-            reordered.insert(provider, at: to)
-        } else {
-            reordered.append(provider)
-        }
-        guard reordered.map(\.id) != providers.map(\.id) else { return false }
-        providers = reordered
-        return true
-    }
-
     /// Drag-to-reorder from a SwiftUI `List` `onMove`.
     @discardableResult
     mutating func moveProviders(fromOffsets source: IndexSet, toOffset destination: Int) -> Bool {
