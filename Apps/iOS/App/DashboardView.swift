@@ -5,9 +5,8 @@ import SwiftUI
 /// layout's finished copy. The phone no longer derives its own row order, visibility or Always/On
 /// Demand split; `layout.providers` carries all of that.
 ///
-/// The phone reaches the Mac's dashboard verbs directly: tap a card or row to open that provider's
-/// Customize detail, press and hold for the Mac's right-click menu, and drag a card's header to
-/// reorder providers. Reordering writes back to the Mac; opening a card does not (that is local).
+/// Tap a card or row to open its Customize detail, or press and hold for the context menu.
+/// Only the provider list in Customize changes provider order.
 struct DashboardView: View {
     let model: ViewerModel
     @State private var confirmUnpair = false
@@ -16,8 +15,6 @@ struct DashboardView: View {
     @State private var showCustomize = false
     @State private var refreshed = 0
     @State private var route: [CustomizeRoute] = []
-    @State private var cardFrames: [String: CGRect] = [:]
-    @State private var draggedProvider: String?
 
     private var providers: [LimitsLayout.Provider] { model.layout?.enabledProviders ?? [] }
 
@@ -54,8 +51,6 @@ struct DashboardView: View {
                 }
                 .padding(.horizontal, RowMetrics.pagePadding)
                 .padding(.vertical, 12)
-                .coordinateSpace(name: ProviderCard.dragSpace)
-                .onPreferenceChange(CardFrameKey.self) { cardFrames = $0 }
             }
             .background(Theme.tray)
             .navigationTitle("OpenQuota")
@@ -130,20 +125,8 @@ struct DashboardView: View {
                 onHideProvider: { model.edit { $0.setEnabled(false, for: provider.id) } },
                 onRefresh: { Task { await model.refresh() } },
                 onHideRow: { row in model.edit { $0.setRowEnabled(false, rowID: row.id, in: provider.id) } },
-                onToggleRowPin: { row in togglePin(row, in: provider.id) },
-                onHeaderDrag: { location, finished in
-                    headerDragged(provider.id, to: location, finished: finished)
-                }
+                onToggleRowPin: { row in togglePin(row, in: provider.id) }
             )
-            .background {
-                GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: CardFrameKey.self,
-                        value: [provider.id: proxy.frame(in: .named(ProviderCard.dragSpace))]
-                    )
-                }
-            }
-            .opacity(draggedProvider == provider.id ? 0.55 : 1)
         }
         ForEach(loaded.snapshot.errors, id: \.providerID) { failure in
             Label("\(failure.providerID.capitalized): \(failure.message)", systemImage: "exclamationmark.triangle")
@@ -178,31 +161,6 @@ struct DashboardView: View {
         }
     }
 
-    /// Reorders providers by dragging a card's header. The card frames are the hit targets; the drag
-    /// itself is the header's gesture in `ProviderCard`.
-    private func headerDragged(_ providerID: String, to location: CGPoint, finished: Bool) {
-        guard finished else {
-            draggedProvider = providerID
-            return
-        }
-        defer { draggedProvider = nil }
-        let target = providers.first { other in
-            guard other.id != providerID, let frame = cardFrames[other.id] else { return false }
-            return location.y < frame.midY
-        }
-        model.edit { layout in
-            layout.moveProvider(providerID, before: target?.id)
-        }
-    }
-}
-
-/// Card frames in the dashboard's drag space, published by each `ProviderCard` so a header drag can
-/// resolve which provider it landed on.
-private struct CardFrameKey: PreferenceKey {
-    static let defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-        value.merge(nextValue()) { _, new in new }
-    }
 }
 
 private struct StatusStrip: View {

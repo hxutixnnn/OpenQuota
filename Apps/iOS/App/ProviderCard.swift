@@ -5,10 +5,7 @@ import SwiftUI
 /// grouped card of the Mac's rows, with the Always Visible rows always drawn and the On Demand rows
 /// behind a centered caret when the Mac's layout says they exist.
 ///
-/// Everything here is an action the Mac also offers, reachable the way a phone expects: tap a row to
-/// open its Customize detail, press and hold for the Mac's right-click menu (hide, star, refresh), and
-/// drag the header to reorder providers. Expansion is the phone's own state (`isExpanded`), never the
-/// Mac's.
+/// Tap to open Customize or press and hold for the context menu. Expansion stays on the phone.
 struct ProviderCard: View {
     let provider: LimitsLayout.Provider
     let plan: String?
@@ -20,12 +17,6 @@ struct ProviderCard: View {
     let onRefresh: () -> Void
     let onHideRow: (LimitsLayout.Row) -> Void
     let onToggleRowPin: (LimitsLayout.Row) -> Void
-    /// Live header drag in `ProviderCard.dragSpace`: called with (location, finished).
-    let onHeaderDrag: (CGPoint, Bool) -> Void
-
-    /// The coordinate space the dashboard's card frames live in; the header drag reports locations in it.
-    static let dragSpace = "ios-dashboard"
-
     @Environment(\.colorScheme) private var colorScheme
     @State private var shareImage: ShareImage?
     @State private var shareFailed = false
@@ -84,11 +75,6 @@ struct ProviderCard: View {
         .padding(.vertical, -10)
         .contentShape(Rectangle())
         .onTapGesture(perform: onCustomize)
-        .gesture(
-            DragGesture(minimumDistance: 8, coordinateSpace: .named(Self.dragSpace))
-                .onChanged { onHeaderDrag($0.location, false) }
-                .onEnded { onHeaderDrag($0.location, true) }
-        )
         .contextMenu {
             Button("Customize \(provider.displayName)", systemImage: "slider.horizontal.3", action: onCustomize)
             Divider()
