@@ -42,8 +42,8 @@ final class MirrorScreenshots: XCTestCase {
         save("ios-display-settings")
     }
 
-    /// Dashboard header drags scroll instead of reordering; provider order changes only through
-    /// Customize's reorder grips, and the new order survives relaunch.
+    /// Use a fresh, writable stub with Abacus.AI and Antigravity first and enough cards to scroll.
+    @MainActor
     func testProviderOrderChangesOnlyInCustomize() {
         let first = app.staticTexts["Abacus.AI"]
         let second = app.staticTexts["Antigravity"]
@@ -56,7 +56,6 @@ final class MirrorScreenshots: XCTestCase {
         XCTAssertLessThan(first.frame.midY, second.frame.midY)
 
         openCustomize()
-        sleep(1)
         // iOS suffixes the grip label with the row subtitle ("Reorder Antigravity, 2 metrics").
         func reorderGrip(_ provider: String) -> XCUIElement {
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder \(provider)")).firstMatch
