@@ -25,7 +25,6 @@ enum AbacusAIUsageMapper {
             let label = id == "rate_limit_spend"
                 ? "Monthly Credits"
                 : (meter["label"] as? String ?? "Credits")
-            let unit = meter["unit"] as? String ?? "credits"
             let periodLabel = (meter["period_label"] as? String ?? "").lowercased()
             let periodMs = periodLabel.contains("month") ? monthlyPeriodMs : nil
             // Abacus sends no `resets_at` for enterprise orgs. The meter is a calendar-month allowance,
@@ -33,12 +32,13 @@ enum AbacusAIUsageMapper {
             let resetsAt: Date? = (meter["resets_at"] as? String).flatMap {
                 iso.date(from: $0) ?? isoPlain.date(from: $0)
             } ?? (periodMs == nil ? nil : endOfMonth(now))
-            let roundedUsed = (used * 100).rounded() / 100
+            // Every other quota meter in the app reads as percent left, so convert the credit balance
+            // against the cap instead of printing raw credits.
             lines.append(.progress(
                 label: label,
-                used: roundedUsed,
-                limit: limit,
-                format: .count(suffix: unit),
+                used: ProviderParse.clampPercent((used / limit) * 100),
+                limit: 100,
+                format: .percent,
                 resetsAt: resetsAt,
                 periodDurationMs: periodMs
             ))
