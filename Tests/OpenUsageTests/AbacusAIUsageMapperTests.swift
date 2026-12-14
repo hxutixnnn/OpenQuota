@@ -36,9 +36,9 @@ struct AbacusAIUsageMapperTests {
             Issue.record("expected a progress line, got \(line)")
             return
         }
-        #expect(used == 2755.29)
-        #expect(limit == 30000)
-        #expect(format == .count(suffix: "credits"))
+        #expect(abs(used - 9.1843) < 1e-9)
+        #expect(limit == 100)
+        #expect(format == .percent)
         #expect(periodDurationMs == AbacusAIUsageMapper.monthlyPeriodMs)
     }
 
