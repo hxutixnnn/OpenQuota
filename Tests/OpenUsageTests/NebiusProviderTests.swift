@@ -246,6 +246,64 @@ final class NebiusProviderTests: XCTestCase {
         XCTAssertTrue(DefaultLayout.pinnedMetricIDs.allSatisfy { !$0.hasPrefix("nebius.") })
         XCTAssertFalse(DefaultLayout.metricIDs.contains("nebius.models"))
     }
+
+    func testRefreshFallsBackToPasteWhenBrowserSessionIsRejected() async throws {
+        // Reproduces a jar whose __Host-app_session has not expired client-side but is dead
+        // server-side, alongside a fresh paste that still works. The browser used to win and the
+        // refresh reported "session expired" even though the paste was valid.
+        let key = try ChromiumCookieStore.deriveKey(password: "pw")
+        let encrypted = try XCTUnwrap(encryptForTest(Data("stale".utf8), key: key))
+        let rows = "[[\"tokenfactory.nebius.com\",\"__Host-app_session\",\"encrypted:\(encrypted)\"]]"
+        let profile = ChromiumBrowserProfile(
+            browserName: "Yab", keychainService: "Yab Safe Storage",
+            keychainAccount: "Yab", cookiesPath: "/fake/Cookies"
+        )
+        let sqlite = FakeChromiumSQLite { _, sql in sql.contains("json_group_array") ? rows : "100" }
+        let cookieStore = ChromiumCookieStore(
+            sqlite: sqlite,
+            keyReader: FakeChromiumKeyReader(password: "pw"),
+            now: { Date(timeIntervalSince1970: 1_800_000_000) },
+            profileOverride: [profile],
+            keyCache: ChromiumSafeStorageKeyCache()
+        )
+        let authStore = NebiusAuthStore(
+            cookieStore: cookieStore,
+            files: FakeFiles([NebiusAuthStore.configPaths[0]: #"{"apiKey":"\#(nebiusCapture.replacingOccurrences(of: "\"", with: "\\\""))"}"#]),
+            environment: FakeEnvironment()
+        )
+        let routing = RoutingHTTPClient { request in
+            let cookie = request.headers["Cookie"] ?? ""
+            if request.url.absoluteString == NebiusUsageClient.bootstrapURL {
+                return HTTPResponse(statusCode: cookie.contains("__Host-app_session=stale") ? 401 : 200,
+                                    headers: [:], body: Data("<html>login</html>".utf8))
+            }
+            if cookie.contains("sess=abc") {
+                if request.url.absoluteString == NebiusUsageClient.entitiesURL {
+                    return HTTPResponse(statusCode: 201, headers: [:], body: Data(#"{"billingEntities":{"contractId":"contract-y"}}"#.utf8))
+                }
+                return HTTPResponse(statusCode: 201, headers: [:], body: Data(#"{"balance":"24.99"}"#.utf8))
+            }
+            return HTTPResponse(statusCode: 401, headers: [:], body: Data("{}".utf8))
+        }
+        let provider = NebiusProvider(
+            authStore: authStore,
+            usageClient: NebiusUsageClient(http: routing),
+            now: { Date(timeIntervalSince1970: 1_800_000_000) }
+        )
+
+        let snapshot = await provider.refresh()
+
+        XCTAssertNil(snapshot.errorCategory)
+        guard case .values(let label, let values, _, _, _, _) = snapshot.lines.first else {
+            return XCTFail("expected values line")
+        }
+        XCTAssertEqual(label, "Balance")
+        XCTAssertEqual(values.first?.number ?? 0, 24.99, accuracy: 0.0001)
+        XCTAssertTrue(routing.requests.contains { $0.headers["Cookie"]?.contains("__Host-app_session=stale") == true })
+        XCTAssertTrue(routing.requests.contains { $0.headers["Cookie"]?.contains("sess=abc") == true },
+                      "the paste must be retried after the browser session is rejected")
+    }
+
 }
 
 final class NebiusBrowserAuthTests: XCTestCase {

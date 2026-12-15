@@ -42,6 +42,8 @@ environment capture.
 
 ## When the session expires
 
-Console sessions don't live forever. When yours expires or rotates, the card says so; signing back
-in in your browser fixes the automatic path on the next refresh, and a fresh paste fixes the manual
-one.
+Console sessions don't live forever. A browser's stored cookie can also outlive the server-side
+session while still looking unexpired locally, so OpenQuota retries a saved paste when the browser
+session is rejected before it reports an expired session. If both are stale, the card says so;
+signing back in in your browser fixes the automatic path on the next refresh, and a fresh paste
+fixes the manual one.

@@ -142,15 +142,24 @@ struct NebiusAuthStore: Sendable {
             }
         }
 
-        guard let blob = store.loadKey() else { return .none }
-        guard let capture = ConsoleSessionCapture.parse(blob),
+        guard store.loadKey() != nil else { return .none }
+        guard let session = loadPastedSession() else { return .invalid }
+        return .session(session)
+    }
+
+    /// The complete pasted capture, ignoring the browser. The provider retries with this when the
+    /// browser session is rejected, because a browser's stored cookies can outlive the server-side
+    /// session while a fresh paste still works.
+    func loadPastedSession() -> NebiusSession? {
+        guard let blob = store.loadKey(),
+              let capture = ConsoleSessionCapture.parse(blob),
               capture.complete(requiringTenant: true, requiringCSRF: true),
               let csrf = capture.csrfToken,
               let tenant = capture.tenantId
         else {
-            return .invalid
+            return nil
         }
-        return .session(NebiusSession(cookieHeader: capture.cookieHeader, csrfToken: csrf, tenantId: tenant))
+        return NebiusSession(cookieHeader: capture.cookieHeader, csrfToken: csrf, tenantId: tenant)
     }
 
     /// Prompt-free presence probe for first-run detection: browser rows or any non-empty blob count,
