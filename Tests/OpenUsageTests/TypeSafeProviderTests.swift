@@ -121,6 +121,60 @@ final class TypeSafeProviderTests: XCTestCase {
         )
     }
 
+    /// An auth store whose browser jar has one TypeSafe session cookie, plus an optional paste.
+    private func browserAuthStore(pasteBlob: String?, browserSession: String = "stale") throws -> TypeSafeAuthStore {
+        let key = try ChromiumCookieStore.deriveKey(password: "pw")
+        let encrypted = try XCTUnwrap(encryptForTest(Data(browserSession.utf8), key: key))
+        let rows = "[[\"console.typesafe.ai\",\"session\",\"encrypted:\(encrypted)\"]]"
+        let profile = ChromiumBrowserProfile(
+            browserName: "Yab", keychainService: "Yab Safe Storage",
+            keychainAccount: "Yab", cookiesPath: "/fake/Cookies"
+        )
+        let sqlite = FakeChromiumSQLite { _, sql in sql.contains("json_group_array") ? rows : "100" }
+        let cookieStore = ChromiumCookieStore(
+            sqlite: sqlite,
+            keyReader: FakeChromiumKeyReader(password: "pw"),
+            now: { Date(timeIntervalSince1970: 1_800_000_000) },
+            profileOverride: [profile],
+            keyCache: ChromiumSafeStorageKeyCache()
+        )
+        var files: [String: String] = [:]
+        if let pasteBlob {
+            files[TypeSafeAuthStore.configPaths[0]] = "{\"apiKey\":\"\(pasteBlob.replacingOccurrences(of: "\"", with: "\\\""))\"}"
+        }
+        return TypeSafeAuthStore(cookieStore: cookieStore, files: FakeFiles(files), environment: FakeEnvironment())
+    }
+
+    func testRefreshFallsBackToPasteWhenBrowserSessionIsRejected() async throws {
+        // Reproduces a jar whose session cookie has not expired client-side but is dead
+        // server-side, alongside a fresh paste that still works.
+        let authStore = try browserAuthStore(pasteBlob: typeSafeCapture)
+        let routing = RoutingHTTPClient { request in
+            let cookie = request.headers["Cookie"] ?? ""
+            if cookie.contains("session=stale") {
+                return HTTPResponse(statusCode: 401, headers: [:], body: Data(#"{"code":"session_expired"}"#.utf8))
+            }
+            return HTTPResponse(statusCode: 200, headers: [:], body: Data(#"{"balanceCents":499}"#.utf8))
+        }
+        let provider = TypeSafeProvider(
+            authStore: authStore,
+            usageClient: TypeSafeUsageClient(http: routing),
+            now: { Date(timeIntervalSince1970: 1_800_000_000) }
+        )
+
+        let snapshot = await provider.refresh()
+
+        XCTAssertNil(snapshot.errorCategory)
+        guard case .values(let label, let values, _, _, _, _) = snapshot.lines.first else {
+            return XCTFail("expected values line")
+        }
+        XCTAssertEqual(label, "Balance")
+        XCTAssertEqual(values.first?.number ?? 0, 4.99, accuracy: 0.0001)
+        XCTAssertTrue(routing.requests.contains { $0.headers["Cookie"]?.contains("session=stale") == true })
+        XCTAssertTrue(routing.requests.contains { $0.headers["Cookie"]?.contains("session=abc") == true },
+                      "the paste must be retried after the browser session is rejected")
+    }
+
     func testRefreshMapsBalance() async throws {
         let provider = makeProvider(handler: { request in
             XCTAssertEqual(request.method, "GET")

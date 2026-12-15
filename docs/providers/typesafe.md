@@ -39,9 +39,11 @@ one is saved, and otherwise explains what it needs.
 
 ## When the session expires
 
-Console sessions don't live forever. When yours expires, the card shows **session expired** and the
-fix is the same capture again: copy a fresh request as cURL and paste it. The error message says
-exactly that.
+Console sessions don't live forever. A browser's stored cookie can also outlive the server-side
+session while still looking unexpired locally, so OpenQuota retries a saved paste when the browser
+session is rejected before it reports an expired session. If both are stale, the card shows
+**session expired** and the fix is the same capture again: copy a fresh request as cURL and paste
+it. The error message says exactly that.
 
 ## Under the hood
 
