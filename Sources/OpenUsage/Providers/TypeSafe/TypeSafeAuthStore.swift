@@ -16,6 +16,9 @@ enum TypeSafeSessionLoad: Equatable {
     /// A browser has the session cookies but the user denied or hasn't yet allowed the Keychain
     /// read that decrypts them.
     case browserPermissionRequired
+    /// Session cookies decrypted from a browser cookie store. The provider retries a pasted capture
+    /// when the server rejects these, because the jar can outlive the server-side session.
+    case browserSession(TypeSafeSession)
     case session(TypeSafeSession)
 }
 
@@ -105,7 +108,7 @@ struct TypeSafeAuthStore: Sendable {
                 )
                 let header = ChromiumCookieStore.cookieHeader(rows: rows)
                 if !header.isEmpty {
-                    return .session(TypeSafeSession(cookieHeader: header))
+                    return .browserSession(TypeSafeSession(cookieHeader: header))
                 }
             } catch ChromiumCookiesError.permissionRequired {
                 // A paste the user left as a fallback still wins over a browser they won't unlock.
@@ -115,13 +118,22 @@ struct TypeSafeAuthStore: Sendable {
             }
         }
 
-        guard let blob = store.loadKey() else { return .none }
-        guard let capture = ConsoleSessionCapture.parse(blob),
+        guard store.loadKey() != nil else { return .none }
+        guard let session = loadPastedSession() else { return .invalid }
+        return .session(session)
+    }
+
+    /// The complete pasted capture, ignoring the browser. The provider retries with this when the
+    /// browser session is rejected, because a browser's stored cookies can outlive the server-side
+    /// session while a fresh paste still works.
+    func loadPastedSession() -> TypeSafeSession? {
+        guard let blob = store.loadKey(),
+              let capture = ConsoleSessionCapture.parse(blob),
               capture.complete(requiringTenant: false, requiringCSRF: false)
         else {
-            return .invalid
+            return nil
         }
-        return .session(TypeSafeSession(cookieHeader: capture.cookieHeader))
+        return TypeSafeSession(cookieHeader: capture.cookieHeader)
     }
 
     /// Prompt-free presence probe for first-run detection: browser rows or any non-empty blob

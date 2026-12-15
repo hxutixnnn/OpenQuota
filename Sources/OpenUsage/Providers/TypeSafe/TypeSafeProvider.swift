@@ -40,7 +40,6 @@ final class TypeSafeProvider: ProviderRuntime {
 
     func refresh() async -> ProviderSnapshot {
         let loadResult = await loadOffMainActor { [authStore] in authStore.loadSession() }
-        let session: TypeSafeSession
         switch loadResult {
         case .none:
             return ProviderSnapshot.error(provider: provider, error: TypeSafeAuthError.missingCapture)
@@ -49,9 +48,20 @@ final class TypeSafeProvider: ProviderRuntime {
         case .browserPermissionRequired:
             return ProviderSnapshot.error(provider: provider, error: TypeSafeAuthError.browserPermissionRequired)
         case .session(let resolved):
-            session = resolved
+            return await readBalance(session: resolved)
+        case .browserSession(let browserSession):
+            let snapshot = await readBalance(session: browserSession)
+            // A browser's stored cookie can outlive the server-side session. When the browser is
+            // rejected, retry with a saved fresh paste instead of telling the user to sign in.
+            guard snapshot.errorCategory == .authInvalid else { return snapshot }
+            guard let pasted = await loadOffMainActor({ [authStore] in authStore.loadPastedSession() }) else {
+                return snapshot
+            }
+            return await readBalance(session: pasted)
         }
+    }
 
+    private func readBalance(session: TypeSafeSession) async -> ProviderSnapshot {
         let result = await classify { try await usageClient.fetchBalance(session: session) }
         switch result {
         case .success(let body):

@@ -40,7 +40,6 @@ final class NebiusProvider: ProviderRuntime {
 
     func refresh() async -> ProviderSnapshot {
         let loadResult = await loadOffMainActor { [authStore] in authStore.loadSession() }
-        let session: NebiusSession
         switch loadResult {
         case .none:
             return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.missingCapture)
@@ -49,39 +48,54 @@ final class NebiusProvider: ProviderRuntime {
         case .browserPermissionRequired:
             return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.browserPermissionRequired)
         case .session(let resolved):
-            session = resolved
+            return await readBalance(session: resolved)
         case .browserCookies(let browser):
-            // The tenant is never in any server-rendered page — the scan of the signed session
-            // payload either found it or the browser path cannot complete the chain at all.
-            guard let tenant = browser.tenantId else {
-                return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.invalidCapture)
+            let snapshot = await readBrowserBalance(browser)
+            // A browser's stored cookie can outlive the server-side session: the jar still holds an
+            // unexpired __Host-app_session that the gateway has already retired. When the browser
+            // is rejected, retry with a saved fresh paste instead of telling the user to sign in.
+            guard snapshot.errorCategory == .authInvalid else { return snapshot }
+            guard let pasted = await loadOffMainActor({ [authStore] in authStore.loadPastedSession() }) else {
+                return snapshot
             }
-            // The CSRF token lives in the console bootstrap page (proven) with the double-submit
-            // cookie as backup when the page is unreachable but the jar is fresh.
-            var csrf = browser.csrfToken
-            let bootstrapResult = await classify { try await usageClient.fetchBootstrap(cookieHeader: browser.cookieHeader) }
-            switch bootstrapResult {
-            case .success(let body):
-                if let html = String(data: body, encoding: .utf8),
-                   let parsed = NebiusUsageMapper.csrfToken(fromHTML: html) {
-                    csrf = parsed
-                }
-            case .authFailure:
-                return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.sessionExpired)
-            case .failed(let error):
-                if csrf == nil {
-                    return ProviderSnapshot.error(provider: provider, error: error)
-                }
-            }
-            guard let csrf else {
-                // A signed-out browser answers with the login page — no token anywhere.
-                return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.sessionExpired)
-            }
-            session = NebiusSession(cookieHeader: browser.cookieHeader, csrfToken: csrf, tenantId: tenant)
+            return await readBalance(session: pasted)
         }
+    }
 
-        // Chain: tenant → billing entities (contract) → contract balance. The entities response
-        // parses at the boundary; a malformed one fails loudly instead of silently skipping the card.
+    /// Resolve the browser cookie jar into a full session, then read its balance. The tenant comes
+    /// from the signed session payload; the CSRF token comes from the double-submit cookie or, when
+    /// the page is unreachable but the jar is fresh, the console bootstrap page.
+    private func readBrowserBalance(_ browser: NebiusBrowserCookies) async -> ProviderSnapshot {
+        // The tenant is never in any server-rendered page — the scan of the signed session payload
+        // either found it or the browser path cannot complete the chain at all.
+        guard let tenant = browser.tenantId else {
+            return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.invalidCapture)
+        }
+        var csrf = browser.csrfToken
+        let bootstrapResult = await classify { try await usageClient.fetchBootstrap(cookieHeader: browser.cookieHeader) }
+        switch bootstrapResult {
+        case .success(let body):
+            if let html = String(data: body, encoding: .utf8),
+               let parsed = NebiusUsageMapper.csrfToken(fromHTML: html) {
+                csrf = parsed
+            }
+        case .authFailure:
+            return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.sessionExpired)
+        case .failed(let error):
+            if csrf == nil {
+                return ProviderSnapshot.error(provider: provider, error: error)
+            }
+        }
+        guard let csrf else {
+            // A signed-out browser answers with the login page — no token anywhere.
+            return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.sessionExpired)
+        }
+        return await readBalance(session: NebiusSession(cookieHeader: browser.cookieHeader, csrfToken: csrf, tenantId: tenant))
+    }
+
+    /// Chain: tenant → billing entities (contract) → contract balance. The entities response parses
+    /// at the boundary; a malformed one fails loudly instead of silently skipping the card.
+    private func readBalance(session: NebiusSession) async -> ProviderSnapshot {
         let entitiesResult = await classify { try await usageClient.fetchBillingEntities(session: session) }
         let entitiesBody: Data
         switch entitiesResult {
