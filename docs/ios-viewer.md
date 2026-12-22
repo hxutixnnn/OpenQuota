@@ -54,7 +54,7 @@ Add an optional Tailscale host so the app and widgets keep working off your Wi-F
 
 ## Widgets
 
-There are two Home Screen widgets, so Edit Widget only shows up where it is useful.
+There are three Home Screen widgets, so Edit Widget only shows up where it is useful.
 
 **OpenQuota (squared and lock screen)**
 - Long-press, then Edit Widget: pick the **Provider** (empty follows the first one) and **Trackers**: 1, 2 or 3 (the default is 1).
@@ -66,6 +66,12 @@ There are two Home Screen widgets, so Edit Widget only shows up where it is usef
 - **Combine** shows up to four providers in a grid, in your Customize order, with a `4 of N` badge when more are on. By default it picks the first four with a percentage meter; the toggles let you choose, and the last selected provider cannot be turned off. A provider that only counts something (no percentage) shows its number, a dashed bar and what it counts.
 - **Focus** shows one provider's bars: how many trackers (1, 2, 3 or All) and whether to show reset countdowns. A provider with no rows shows "No data".
 - Widgets placed with an earlier build as medium "OpenQuota" widgets are gone: add the Overview widget instead.
+
+**OpenQuota All Quotas (large)**
+- No Edit Widget sheet: it lists every quota the Mac reports for every enabled provider, in your Customize provider order.
+- A provider's first line carries its icon and name; the rest of its quotas sit under it, one line each with the percent left and a bar. Counts (a balance, a reset allowance) show their number with a dashed bar.
+- It fits 12 lines. When the Mac reports more, the footer counts the rest.
+- It fetches fresh quotas when WidgetKit asks for a timeline (about every 15 minutes), when the app refreshes, and from the refresh button. When the Mac is unreachable it shows the saved snapshot in orange.
 
 ## Install on your iPhone
 
