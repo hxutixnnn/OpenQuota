@@ -364,6 +364,7 @@ final class LocalLimitsAPITests: XCTestCase {
             "grok": ["weekly"],
             "ollama": ["session", "weekly", "monthly", "purchasedCredits"],
             "opencode": ["session", "weekly", "monthly"],
+            "openai": [],
             "openrouter": ["credits", "balance", "keyLimit"],
             "qoder": ["planCredits", "packCredits"],
             "mistral": ["apiAllowance", "vibeStudioAllowance"],

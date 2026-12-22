@@ -68,13 +68,14 @@ pins and sign-ins instead of starting fresh.
 - **[Nebius Token Factory](docs/providers/nebius.md)** — available-model count and API connection status (API key)
 - **[Ollama](docs/providers/ollama.md)** — Ollama Cloud monthly credits (or session and weekly limits on legacy plans), purchased credits
 - **[OpenCode](docs/providers/opencode.md)** — Go session/weekly/monthly caps, Zen spend, local daily spend
+- **[OpenAI Platform](docs/providers/openai-platform.md)** — organization spend, month-to-date, today, this week, and a daily trend (Admin API key)
 - **[OpenRouter](docs/providers/openrouter.md)** — credit balance, daily/weekly/monthly spend (API key)
 - **[Qoder](docs/providers/qoder.md)** — plan credit quota from the `qodercli` daemon
 - **[TypeSafe](docs/providers/typesafe.md)** — available-model count and API connection status (API key)
 - **[Z.ai](docs/providers/zai.md)** — session, weekly, web-search quotas (GLM Coding Plan, API key)
 
 Most providers reuse the credentials already on your machine (keychain, auth files,
-app state) — no extra login. Mistral, Nebius Token Factory, OpenRouter, TypeSafe and Z.ai
+app state) — no extra login. Mistral, Nebius Token Factory, OpenAI Platform, OpenRouter, TypeSafe and Z.ai
 are the exceptions and need an API key. Credentials are used only for that provider's requests.
 
 ## Using it

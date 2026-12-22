@@ -94,6 +94,7 @@ enum ProviderMarks {
         case "nebius": return "cpu"
         case "ollama": return "cloud"
         case "opencode": return "chevron.left.forwardslash.chevron.right"
+        case "openai": return "brain"
         case "openrouter": return "point.3.connected.trianglepath.dotted"
         case "qoder": return "q.circle.fill"
         case "typesafe": return "checkmark.shield"

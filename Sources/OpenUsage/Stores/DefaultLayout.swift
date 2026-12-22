@@ -53,6 +53,8 @@ enum DefaultLayout {
         "opencode.session", "opencode.weekly", "opencode.monthly", "opencode.peak", "opencode.trend",
         "opencode.today", "opencode.yesterday", "opencode.last30",
 
+        "openai.month", "openai.trend", "openai.today", "openai.week",
+
         "openrouter.credits", "openrouter.balance",
         "openrouter.today", "openrouter.week", "openrouter.month", "openrouter.keyLimit",
 
@@ -142,6 +144,9 @@ enum DefaultLayout {
         // Trend stay above the fold — matching every other provider — with the spend tiles
         // (Today/Yesterday/Last 30 Days) below.
         "opencode.today", "opencode.yesterday", "opencode.last30",
+        // OpenAI Platform: This Month + Usage Trend stay above the fold; Today and This Week sit
+        // below the caret.
+        "openai.today", "openai.week",
         // OpenRouter: Credits meter + Balance stay above the fold; period spend and the per-key cap
         // sit below the caret.
         "openrouter.today", "openrouter.week", "openrouter.month", "openrouter.keyLimit",

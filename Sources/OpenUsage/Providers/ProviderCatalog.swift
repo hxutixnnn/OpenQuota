@@ -95,6 +95,7 @@ enum ProviderCatalog {
             NebiusProvider(),
             OllamaProvider(),
             OpenCodeProvider(),
+            OpenAIPlatformProvider(),
             OpenRouterProvider(),
             QoderProvider(),
             TypeSafeProvider(),

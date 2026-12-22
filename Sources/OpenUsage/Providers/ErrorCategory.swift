@@ -186,6 +186,27 @@ extension OpenRouterUsageError: CategorizedError {
     }
 }
 
+extension OpenAIPlatformAuthError: CategorizedError {
+    var errorCategory: ErrorCategory {
+        switch self {
+        case .missingKey: .notLoggedIn
+        case .invalidKey, .insufficientPermissions: .authInvalid
+        case .saveFailed, .deleteFailed: .other
+        }
+    }
+}
+
+extension OpenAIPlatformUsageError: CategorizedError {
+    var errorCategory: ErrorCategory {
+        switch self {
+        case .connectionFailed: .network
+        case .invalidResponse, .paginationLimit: .decoding
+        case .requestFailed(let status), .serverError(let status): ErrorCategory.http(status)
+        case .rateLimited: .rateLimited
+        }
+    }
+}
+
 extension MistralAuthError: CategorizedError {
     var errorCategory: ErrorCategory {
         switch self {
