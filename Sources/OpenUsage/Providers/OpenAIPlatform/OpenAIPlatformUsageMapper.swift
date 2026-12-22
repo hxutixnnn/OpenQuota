@@ -77,21 +77,28 @@ enum OpenAIPlatformUsageMapper {
                 guard let amountObject = result["amount"] as? [String: Any] else {
                     throw OpenAIPlatformUsageError.malformedPage("cost result amount is missing")
                 }
-                guard let currency = amountObject["currency"] as? String,
-                      currency.caseInsensitiveCompare("usd") == .orderedSame else {
-                    throw OpenAIPlatformUsageError.malformedPage("cost result currency is missing or not USD")
-                }
                 guard let value = ProviderParse.number(amountObject["value"]), value.isFinite else {
                     throw OpenAIPlatformUsageError.malformedPage("cost result amount.value is missing or not numeric")
+                }
+                guard let currency = amountObject["currency"] as? String,
+                      !currency.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw OpenAIPlatformUsageError.malformedPage("cost result currency is missing or not a string")
+                }
+                // The costs endpoint is documented in USD. A non-USD line (if one ever appears) is
+                // filtered out rather than failing the page, so a mixed bucket still sums its USD rows.
+                guard currency.caseInsensitiveCompare("usd") == .orderedSame else {
+                    continue
                 }
                 amount += value
             }
             costs.append(OpenAIPlatformDailyCost(day: day, amountUSD: amount))
         }
 
-        guard let hasMore = root["has_more"] as? Bool else {
-            throw OpenAIPlatformUsageError.malformedPage("has_more is missing or not a boolean")
+        guard let rawHasMore = root["has_more"] as? NSNumber,
+              CFGetTypeID(rawHasMore) == CFBooleanGetTypeID() else {
+            throw OpenAIPlatformUsageError.malformedPage("has_more is missing or not a JSON boolean")
         }
+        let hasMore = rawHasMore.boolValue
         let nextPage: String?
         if root["next_page"] == nil || root["next_page"] is NSNull {
             nextPage = nil

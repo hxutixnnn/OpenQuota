@@ -7,7 +7,8 @@ final class OpenAIPlatformUsageMapperTests: XCTestCase {
             "start_time": openAIPlatformUnix("2026-12-01"),
             "results": [
                 ["amount": ["value": 1.25, "currency": "usd"]],
-                ["amount": ["value": "2.5", "currency": "USD"]]
+                ["amount": ["value": "2.5", "currency": "USD"]],
+                ["amount": ["value": 99, "currency": "eur"]]
             ]
         ]
         let parsed = try OpenAIPlatformUsageMapper.costPage(from: openAIPlatformData(openAIPlatformPage([rawBucket])))
@@ -66,20 +67,27 @@ final class OpenAIPlatformUsageMapperTests: XCTestCase {
         )
     }
 
-    func testCostPageRejectsMissingOrNonUSDCurrency() {
+    func testCostPageRejectsMissingOrNonStringCurrency() {
         assertMalformed(
             openAIPlatformPage([[
                 "start_time": openAIPlatformUnix("2026-12-01"),
                 "results": [["amount": ["value": 1]]]
             ]]),
-            reason: "cost result currency is missing or not USD"
+            reason: "cost result currency is missing or not a string"
         )
         assertMalformed(
             openAIPlatformPage([[
                 "start_time": openAIPlatformUnix("2026-12-01"),
-                "results": [["amount": ["value": 1, "currency": "eur"]]]
+                "results": [["amount": ["value": 1, "currency": ""]]]
             ]]),
-            reason: "cost result currency is missing or not USD"
+            reason: "cost result currency is missing or not a string"
+        )
+        assertMalformed(
+            openAIPlatformPage([[
+                "start_time": openAIPlatformUnix("2026-12-01"),
+                "results": [["amount": ["value": 1, "currency": 840]]]
+            ]]),
+            reason: "cost result currency is missing or not a string"
         )
     }
 
@@ -102,7 +110,15 @@ final class OpenAIPlatformUsageMapperTests: XCTestCase {
 
         var missingHasMore = openAIPlatformPage([openAIPlatformBucket("2026-12-01", amounts: [1])])
         missingHasMore.removeValue(forKey: "has_more")
-        assertMalformed(missingHasMore, reason: "has_more is missing or not a boolean")
+        assertMalformed(missingHasMore, reason: "has_more is missing or not a JSON boolean")
+
+        var numericHasMore = openAIPlatformPage(
+            [openAIPlatformBucket("2026-12-01", amounts: [1])],
+            hasMore: true,
+            nextPage: "p2"
+        )
+        numericHasMore["has_more"] = 0
+        assertMalformed(numericHasMore, reason: "has_more is missing or not a JSON boolean")
     }
 
     func testMetricLinesUseUTCWindowsAndBuildTrend() throws {
