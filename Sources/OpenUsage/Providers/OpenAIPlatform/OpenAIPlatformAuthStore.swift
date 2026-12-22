@@ -18,7 +18,7 @@ enum OpenAIPlatformAuthError: Error, LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .missingKey:
-            return "No OpenAI Admin API key. Set OPENAI_ADMIN_KEY or add it to ~/.config/openquota/openai.json."
+            return "No OpenAI Admin API key. Add it in Settings → API Keys, set OPENAI_ADMIN_KEY, or add it to ~/.config/openquota/openai.json."
         case .invalidKey:
             return "OpenAI rejected this Admin API key. Check it at platform.openai.com/settings/organization/admin-keys."
         case .insufficientPermissions:

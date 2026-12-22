@@ -8,7 +8,7 @@ Organization Admin API key.
 | Metric | Meaning |
 |---|---|
 | This Month | Organization spend in the current UTC calendar month |
-| Usage Trend | A day-by-day dollar sparkline for the last 30 days |
+| Usage Trend | A day-by-day dollar sparkline with 31 daily points, including today |
 | Today | Organization spend so far today (UTC) |
 | This Week | Organization spend since Monday 00:00 UTC |
 
@@ -62,5 +62,6 @@ pass covers This Month and the trend. Every USD `amount.value` inside a daily bu
 `amount.value` may be a JSON number or a decimal string. When `has_more` is true the client follows
 `page=<next_page>` until the last page, with a page cap and a repeated-token guard.
 
-Today, This Week, and This Month are UTC calendar windows. The week starts Monday at 00:00 UTC,
-matching the rest of OpenQuota's weekday boundaries.
+Today, This Week, and This Month are UTC calendar windows. The week starts Monday at 00:00 UTC;
+this provider intentionally follows OpenAI's UTC bucket boundaries rather than the Mac's local
+calendar, so a bucket is never split or relabeled across a local midnight.

@@ -17,6 +17,7 @@ struct OpenAIPlatformCostPage: Sendable {
 enum OpenAIPlatformUsageError: Error, LocalizedError, Equatable {
     case connectionFailed
     case invalidResponse
+    case malformedPage(String)
     case requestFailed(Int)
     case rateLimited
     case serverError(Int)
@@ -28,6 +29,8 @@ enum OpenAIPlatformUsageError: Error, LocalizedError, Equatable {
             return "Couldn't reach OpenAI. Check your connection."
         case .invalidResponse:
             return "OpenAI usage data unavailable. Try again later."
+        case .malformedPage(let reason):
+            return "OpenAI returned an unexpected cost response (\(reason)). Try again later."
         case .requestFailed(let status):
             return "OpenAI cost request failed (HTTP \(status))."
         case .rateLimited:
@@ -88,19 +91,16 @@ struct OpenAIPlatformUsageClient: Sendable {
             }
 
             try Self.validate(response)
-            guard let parsed = OpenAIPlatformUsageMapper.costPage(from: response.body) else {
-                throw OpenAIPlatformUsageError.invalidResponse
-            }
+            let parsed = try OpenAIPlatformUsageMapper.costPage(from: response.body)
             all.append(contentsOf: parsed.costs)
             guard parsed.hasMore else { return all }
 
-            guard let next = parsed.nextPage?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !next.isEmpty else {
-                throw OpenAIPlatformUsageError.invalidResponse
+            guard let next = parsed.nextPage, !next.isEmpty else {
+                throw OpenAIPlatformUsageError.malformedPage("has_more is true but next_page is missing")
             }
             // A page token that repeats would loop forever; treat it as a malformed response.
             guard seenPages.insert(next).inserted else {
-                throw OpenAIPlatformUsageError.invalidResponse
+                throw OpenAIPlatformUsageError.malformedPage("pagination cursor repeated")
             }
             page = next
         }

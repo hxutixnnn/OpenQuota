@@ -50,39 +50,68 @@ enum OpenAIPlatformUsageMapper {
         return min(max(31, days + 1), 62)
     }
 
-    /// Parse one costs page. Buckets with malformed timestamps are skipped; every USD result in a
-    /// bucket is summed, and non-USD results are ignored because the row is dollar-denominated.
-    static func costPage(from body: Data) -> OpenAIPlatformCostPage? {
-        guard let root = ProviderParse.jsonObject(body) else { return nil }
-        guard let rawBuckets = root["data"] as? [[String: Any]] else { return nil }
+    /// Parse one costs page. The response is validated at this boundary: a missing timestamp, results
+    /// list, amount, currency, or numeric value is a malformed page, not a silent zero. Empty
+    /// `results: []` is valid and means a measured `$0` for that day.
+    static func costPage(from body: Data) throws -> OpenAIPlatformCostPage {
+        guard let root = ProviderParse.jsonObject(body) else {
+            throw OpenAIPlatformUsageError.invalidResponse
+        }
+        guard let rawBuckets = root["data"] as? [[String: Any]] else {
+            throw OpenAIPlatformUsageError.malformedPage("data is not an array of buckets")
+        }
 
         var costs: [OpenAIPlatformDailyCost] = []
         for bucket in rawBuckets {
-            guard let start = ProviderParse.number(bucket["start_time"]), start.isFinite else { continue }
+            guard let start = ProviderParse.number(bucket["start_time"]),
+                  start.isFinite,
+                  (0...maxUnixSeconds).contains(start) else {
+                throw OpenAIPlatformUsageError.malformedPage("bucket start_time is missing or invalid")
+            }
             let day = dayKey(Date(timeIntervalSince1970: start))
             var amount = 0.0
-            for result in bucket["results"] as? [[String: Any]] ?? [] {
-                guard let amountObject = result["amount"] as? [String: Any] else { continue }
-                let currency = (amountObject["currency"] as? String)?.lowercased()
-                guard currency == nil || currency == "usd" else { continue }
-                if let value = ProviderParse.number(amountObject["value"]) {
-                    amount += value
+            guard let results = bucket["results"] as? [[String: Any]] else {
+                throw OpenAIPlatformUsageError.malformedPage("bucket results is missing or not an array")
+            }
+            for result in results {
+                guard let amountObject = result["amount"] as? [String: Any] else {
+                    throw OpenAIPlatformUsageError.malformedPage("cost result amount is missing")
                 }
+                guard let currency = amountObject["currency"] as? String,
+                      currency.caseInsensitiveCompare("usd") == .orderedSame else {
+                    throw OpenAIPlatformUsageError.malformedPage("cost result currency is missing or not USD")
+                }
+                guard let value = ProviderParse.number(amountObject["value"]), value.isFinite else {
+                    throw OpenAIPlatformUsageError.malformedPage("cost result amount.value is missing or not numeric")
+                }
+                amount += value
             }
             costs.append(OpenAIPlatformDailyCost(day: day, amountUSD: amount))
         }
 
-        let hasMore = ProviderParse.bool(root["has_more"]) ?? false
+        guard let hasMore = root["has_more"] as? Bool else {
+            throw OpenAIPlatformUsageError.malformedPage("has_more is missing or not a boolean")
+        }
         let nextPage: String?
-        if let page = root["next_page"] as? String {
-            nextPage = page.nilIfEmpty
-        } else if let page = ProviderParse.number(root["next_page"]), page.isFinite {
-            nextPage = String(Int(page))
-        } else {
+        if root["next_page"] == nil || root["next_page"] is NSNull {
             nextPage = nil
+        } else if let page = root["next_page"] as? String {
+            guard !page.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw OpenAIPlatformUsageError.malformedPage("next_page is empty")
+            }
+            nextPage = page
+        } else {
+            throw OpenAIPlatformUsageError.malformedPage("next_page is not a string")
+        }
+        if hasMore, nextPage == nil {
+            throw OpenAIPlatformUsageError.malformedPage("has_more is true but next_page is missing")
         }
         return OpenAIPlatformCostPage(costs: costs, hasMore: hasMore, nextPage: nextPage)
     }
+
+    /// A plausible Unix-seconds bound for a daily bucket (year 9999). Keeps a garbage timestamp from
+    /// flowing into calendar math or a `Date` far outside the API's domain.
+    private static let maxUnixSeconds: Double = 253_402_300_799
 
     private static func trendLine(byDay: [String: Double], now: Date) -> MetricLine? {
         guard byDay.values.contains(where: { $0 > 0 }) else { return nil }

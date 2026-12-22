@@ -200,7 +200,7 @@ extension OpenAIPlatformUsageError: CategorizedError {
     var errorCategory: ErrorCategory {
         switch self {
         case .connectionFailed: .network
-        case .invalidResponse, .paginationLimit: .decoding
+        case .invalidResponse, .malformedPage, .paginationLimit: .decoding
         case .requestFailed(let status), .serverError(let status): ErrorCategory.http(status)
         case .rateLimited: .rateLimited
         }
