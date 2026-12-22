@@ -7,6 +7,7 @@ struct OpenQuotaWidgetBundle: WidgetBundle {
     var body: some Widget {
         OpenQuotaWidget()
         OpenQuotaOverviewWidget()
+        OpenQuotaAllQuotasWidget()
     }
 }
 

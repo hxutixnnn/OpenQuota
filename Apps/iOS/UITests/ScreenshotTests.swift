@@ -106,6 +106,23 @@ final class ScreenshotTests: XCTestCase {
         save(shot("medium-focus"))
     }
 
+    /// The large widget: every visible metric of every provider in one list.
+    func testAllQuotasWidget() throws {
+        let app = launchPaired()
+        // A fresh install needs a moment before WidgetKit lists the extension in the gallery.
+        sleep(30)
+        // The foldable simulator keeps the app in a window when it is only sent to the background, and
+        // the Home Screen edit menu does not open over it. Terminating restores the plain Home Screen.
+        app.terminate()
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        sleep(1)
+        // The gallery searches apps, not widget kinds: the large size is the third page.
+        try addWidget(home, swipes: 2)
+        save(shot("widget-large-all-quotas"))
+    }
+
     /// Focus mode with All trackers on a four-row provider, in the preview and on the Home Screen.
     func testFocusAllTrackers() throws {
         let app = launchPaired()
@@ -231,14 +248,16 @@ final class ScreenshotTests: XCTestCase {
         element.tap()
     }
 
-    private func addWidget(_ home: XCUIApplication, swipes: Int) throws {
+    private func addWidget(
+        _ home: XCUIApplication, swipes: Int, search: String = "OpenQuota", result name: String = "OpenQuota"
+    ) throws {
         home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 1.5)
         try tap(home.buttons["Edit"], "Edit")
         try tap(home.buttons["Add Widget"], "Add Widget menu")
         let field = home.searchFields["Search Widgets"]
         try tap(field, "gallery search")
-        field.typeText("OpenQuota")
-        let result = home.staticTexts["OpenQuota"].firstMatch
+        field.typeText(search)
+        let result = home.staticTexts[name].firstMatch
         // A fresh install registers the widget after the gallery opened, and an open search does
         // not refresh on its own. Retype the query once the extension has had time to register.
         if !result.waitForExistence(timeout: 15) {
@@ -248,10 +267,10 @@ final class ScreenshotTests: XCTestCase {
             } else {
                 field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
             }
-            field.typeText("OpenQuota")
+            field.typeText(search)
         }
-        XCTAssertTrue(result.waitForExistence(timeout: 45), "OpenQuota result")
-        try tap(result, "OpenQuota result")
+        XCTAssertTrue(result.waitForExistence(timeout: 45), "\(name) result")
+        try tap(result, "\(name) result")
         sleep(1)
         for _ in 0..<swipes {
             home.buttons.matching(NSPredicate(format: "value BEGINSWITH 'Widget'")).firstMatch.swipeLeft()
