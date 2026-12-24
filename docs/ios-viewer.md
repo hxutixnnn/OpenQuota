@@ -58,17 +58,17 @@ There are three Home Screen widgets, so Edit Widget only shows up where it is us
 
 **OpenQuota (squared and lock screen)**
 - Long-press, then Edit Widget: pick the **Provider** (empty follows the first one) and **Trackers**: 1, 2 or 3 (the default is 1).
-- 1 tracker draws a ring with the percentage inside. A provider with only one tracker always draws the ring. With 2 or 3 trackers it draws bars instead, never rings: 2 trackers show title, percentage, bar and reset countdown; 3 trackers drop the countdown so they all fit. When a provider has more trackers than you ask for, the tightest ones are shown.
+- 1 tracker draws a ring with the percentage inside. A provider with only one tracker always draws the ring. With 2 or 3 trackers it draws bars instead, never rings: 2 trackers show title, percentage, bar and reset countdown; 3 trackers drop the countdown so they all fit. When a provider has more trackers than you ask for, the tightest ones are shown, in your dashboard's row order.
 - A fully used quota turns red and reads "empty". The lock screen widgets are a circular gauge and a rectangular one with two gauges.
 
 **OpenQuota Overview (rectangular)**
 - It has no Edit Widget sheet. Set it up in the app: **Customize, then Rectangular Widget**. The screen has a live preview and saves straight to the widget.
 - **Combine** shows up to four providers in a grid, in your Customize order, with a `4 of N` badge when more are on. By default it picks the first four with a percentage meter; the toggles let you choose, and the last selected provider cannot be turned off. A provider that only counts something (no percentage) shows its number, a dashed bar and what it counts.
-- **Focus** shows one provider's bars: how many trackers (1, 2, 3 or All) and whether to show reset countdowns. A provider with no rows shows "No data".
+- **Focus** shows one provider's bars in your dashboard's row order: how many trackers (1, 2, 3 or All) and whether to show reset countdowns. A provider with no rows shows "No data".
 - Widgets placed with an earlier build as medium "OpenQuota" widgets are gone: add the Overview widget instead.
 
 **OpenQuota All Quotas (large)**
-- No Edit Widget sheet: it lists every quota the Mac reports for every enabled provider, in your Customize provider order.
+- No Edit Widget sheet: it lists every quota the Mac reports for every enabled provider, in your Customize provider order, with each provider's quotas in your dashboard's row order.
 - A provider's first line carries its icon and name; the rest of its quotas sit under it, one line each with the percent left and a bar. Counts (a balance, a reset allowance) show their number with a dashed bar.
 - It fits 12 lines. When the Mac reports more, the footer counts the rest.
 - It fetches fresh quotas when WidgetKit asks for a timeline (about every 15 minutes), when the app refreshes, and from the refresh button. When the Mac is unreachable it shows the saved snapshot in orange.

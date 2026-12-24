@@ -52,12 +52,14 @@ enum LocalLayoutAPI {
         enabled: Bool,
         now: Date
     ) -> LimitsLayout.Row {
+        let keys = descriptor.limitResources.map(\.key)
         var row = LimitsLayout.Row(
             id: descriptor.id,
             title: data.title,
             placement: placement,
             pinned: pinned,
             enabled: enabled,
+            resourceKeys: keys.isEmpty ? nil : keys,
             kind: .text
         )
 

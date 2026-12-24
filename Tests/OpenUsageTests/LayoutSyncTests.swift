@@ -37,6 +37,19 @@ final class LayoutSyncTests: XCTestCase {
         XCTAssertEqual(extra.headline, "$5.17")
     }
 
+    /// The widgets build their bars from the snapshot's resources, so every published row names the
+    /// resources it draws: that link is all the phone has to put those bars in dashboard order.
+    func testPublishedRowNamesTheLimitsResourcesItDraws() throws {
+        let fixture = try Fixture(now: now, week: week, descriptors: MockData.descriptors.map {
+            $0.id == "claude.weekly" ? $0.exportingLimit("weekly", unit: "percent") : $0
+        })
+        let snapshot = LimitsSnapshot(generatedAt: now, providers: [:], errors: [], layout: fixture.layout)
+        let claude = try XCTUnwrap(try LimitsSnapshot.decode(from: try snapshot.encode()).layout?.providers.first)
+
+        XCTAssertEqual(try XCTUnwrap(claude.rows.first { $0.id == "claude.weekly" }).resourceKeys, ["weekly"])
+        XCTAssertNil(try XCTUnwrap(claude.rows.first { $0.id == "claude.session" }).resourceKeys)
+    }
+
     func testPublishedSettingsFollowTheMacsDisplayPreferences() throws {
         let fixture = try Fixture(now: now, week: week)
         fixture.data.meterStyle = .used
@@ -199,12 +212,12 @@ final class LayoutSyncTests: XCTestCase {
         let enablement: ProviderEnablementStore
         let now: Date
 
-        init(now: Date, week: TimeInterval) throws {
+        init(now: Date, week: TimeInterval, descriptors: [WidgetDescriptor] = MockData.descriptors) throws {
             let suiteName = "OpenUsageTests.LayoutSync.\(UUID().uuidString)"
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
             defaults.removePersistentDomain(forName: suiteName)
 
-            let registry = WidgetRegistry.mock
+            let registry = WidgetRegistry(providers: MockData.providers, descriptors: descriptors)
             let enablement = ProviderEnablementStore(defaults: defaults)
             enablement.setEnabled(true, for: "claude")
             enablement.setEnabled(true, for: "codex")
@@ -214,7 +227,7 @@ final class LayoutSyncTests: XCTestCase {
                 registry: registry,
                 defaults: defaults,
                 storageKey: "layout",
-                defaultMetricIDs: MockData.descriptors.map(\.id),
+                defaultMetricIDs: descriptors.map(\.id),
                 defaultPinnedMetricIDs: [],
                 defaultExpandedMetricIDs: [],
                 isProviderEnabled: { enablement.isEnabled($0) }
@@ -224,7 +237,7 @@ final class LayoutSyncTests: XCTestCase {
 
             let runtime = TestProviderRuntime(
                 provider: MockData.claude,
-                descriptors: MockData.descriptors.filter { $0.providerID == "claude" },
+                descriptors: descriptors.filter { $0.providerID == "claude" },
                 snapshot: ProviderSnapshot(
                     providerID: "claude", displayName: "Claude",
                     lines: [

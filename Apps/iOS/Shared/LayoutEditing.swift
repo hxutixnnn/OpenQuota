@@ -123,12 +123,14 @@ extension LimitsLayout {
 }
 
 extension LimitsSnapshot {
-    /// The dashboard's provider order, and the enabled set, as the Mac published them. Used by the
-    /// widgets and the offline render.
+    /// The dashboard's provider order, its enabled set, and each provider's row order, as the Mac
+    /// published them. Used by the widgets and the offline render.
     func widgetProviders(layout: LimitsLayout?) -> [ProviderRows] {
         let all = providerRows
         guard let layout else { return all }
         let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return layout.providers.filter(\.enabled).compactMap { byID[$0.id] }
+        return layout.providers.filter(\.enabled).compactMap { provider in
+            byID[provider.id]?.ordered(by: provider)
+        }
     }
 }
