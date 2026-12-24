@@ -120,6 +120,7 @@ paired phone can mirror it instead of rebuilding it. It is omitted by the CLI an
       "rows": [
         {
           "id": "mistral.apiAllowance", "title": "API Allowance",
+          "resourceKeys": ["apiAllowance"],
           "placement": "always", "pinned": false, "enabled": true, "kind": "meter",
           "fill": 0.38, "severity": "critical", "tick": 0.72,
           "headline": "62% left", "warning": "Limit in 9d 22h", "warningFlame": true,
@@ -141,6 +142,9 @@ predates the field never publishes hidden rows, so a missing `enabled` means sho
 finished display copy — `headline`, `warning`, `trailing`, `subtitle` — resolved by the Mac with the
 user's Used/Left, countdown/exact and always-show-pacing settings, so a client renders text rather than
 re-deriving pace. `fill` and `tick` are 0–1 fractions on the bar, already framed by the same settings.
+`resourceKeys` names the resource keys from the table above that a row draws, so a client built on the
+resource table (the widgets) can put those rows in dashboard order. A metric that exports no limits
+omits it, as does a build that predates the field.
 `revision` changes on every layout edit.
 
 ### Public resources

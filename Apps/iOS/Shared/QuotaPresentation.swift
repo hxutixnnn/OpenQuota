@@ -140,6 +140,23 @@ struct ProviderRows: Identifiable {
         rows.filter { $0.fractionUsed != nil }.max { ($0.fractionUsed ?? 0) < ($1.fractionUsed ?? 0) } ?? rows.first
     }
 
+    /// The same rows in the order the app's dashboard draws them: the layout rows shown on the
+    /// dashboard (Always Visible, then On Demand), then anything the layout doesn't name (an older Mac,
+    /// a hidden metric, a metric that exports no limits) where it already was.
+    func ordered(by provider: LimitsLayout.Provider) -> ProviderRows {
+        let order = (provider.alwaysVisible + provider.onDemand)
+            .flatMap { $0.resourceKeys ?? [] }
+        guard !order.isEmpty else { return self }
+        let rank = Dictionary(
+            order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first }
+        )
+        let rows = self.rows.enumerated().sorted { lhs, rhs in
+            let (l, r) = (rank[lhs.element.id] ?? Int.max, rank[rhs.element.id] ?? Int.max)
+            return l == r ? lhs.offset < rhs.offset : l < r
+        }.map(\.element)
+        return ProviderRows(id: id, name: name, plan: plan, stale: stale, rows: rows)
+    }
+
     var isDepleted: Bool { rows.contains { $0.isDepleted } }
 
     var hasPercentMeter: Bool { rows.contains { $0.fractionUsed != nil } }

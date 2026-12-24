@@ -48,7 +48,7 @@ struct QuotaWidgetView: View {
                 ProviderIcon(id: provider.id, size: 12).widgetAccentable()
                 Text(provider.name).font(.caption.weight(.semibold)).lineLimit(1)
             }
-            ForEach(provider.rows.filter { $0.fractionUsed != nil }.sorted { ($0.fractionUsed ?? 0) > ($1.fractionUsed ?? 0) }.prefix(2)) { row in
+            ForEach(provider.trackers(limit: 2)) { row in
                 if let used = row.fractionUsed {
                     Gauge(value: 1 - used) {
                         Text(row.title).lineLimit(1)

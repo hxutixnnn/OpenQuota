@@ -88,6 +88,10 @@ public struct LimitsLayout: Codable, Hashable, Sendable {
 
         /// The descriptor ID — stable across refreshes, and what a write refers to.
         public var id: String
+        /// The `/v1/limits` resource keys this row draws, so a surface built from the snapshot's
+        /// resources (the widgets) can put the same rows in the order the dashboard shows them. Absent
+        /// from Macs that predate the field and from metrics that export no limits.
+        public var resourceKeys: [String]?
         public var title: String
         public var placement: Placement
         public var pinned: Bool
@@ -123,13 +127,14 @@ public struct LimitsLayout: Codable, Hashable, Sendable {
 
         public init(
             id: String, title: String, placement: Placement, pinned: Bool, enabled: Bool? = nil,
-            kind: Kind,
+            resourceKeys: [String]? = nil, kind: Kind,
             fill: Double? = nil, severity: String? = nil, tick: Double? = nil,
             headline: String? = nil, warning: String? = nil, warningFlame: Bool = false,
             trailing: String? = nil, subtitle: String? = nil,
             points: [ChartPoint]? = nil, note: String? = nil
         ) {
             self.id = id
+            self.resourceKeys = resourceKeys
             self.title = title
             self.placement = placement
             self.pinned = pinned
