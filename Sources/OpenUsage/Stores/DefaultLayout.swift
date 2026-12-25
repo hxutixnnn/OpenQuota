@@ -46,6 +46,8 @@ enum DefaultLayout {
 
         "mistral.api", "mistral.vibe", "mistral.payg",
 
+        "fireworks.balance",
+
         "nebius.balance",
 
         "ollama.session", "ollama.weekly", "ollama.monthly", "ollama.purchasedCredits",
