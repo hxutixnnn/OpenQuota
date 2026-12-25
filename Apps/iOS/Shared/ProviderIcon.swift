@@ -31,6 +31,7 @@ struct ProviderIcon: View {
         case "mistral": "wind"
         case "ollama": "cloud"
         case "opencode": "chevron.left.forwardslash.chevron.right"
+        case "openai": "brain"
         case "openrouter": "point.3.connected.trianglepath.dotted"
         case "qoder": "q.circle.fill"
         case "zai": "z.signal"

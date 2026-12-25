@@ -35,6 +35,7 @@ What each provider tracks, where its credentials come from, and what to do when 
 - [Nebius Token Factory](providers/nebius.md)
 - [Ollama](providers/ollama.md)
 - [OpenCode](providers/opencode.md)
+- [OpenAI Platform](providers/openai-platform.md)
 - [OpenRouter](providers/openrouter.md)
 - [Qoder](providers/qoder.md)
 - [TypeSafe](providers/typesafe.md)
