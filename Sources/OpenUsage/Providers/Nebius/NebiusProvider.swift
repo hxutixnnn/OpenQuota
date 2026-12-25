@@ -12,6 +12,8 @@ final class NebiusProvider: ProviderRuntime {
         ]
     )
 
+    private var renewal: (source: NebiusBrowserCookies, current: NebiusBrowserCookies)?
+
     let authStore: NebiusAuthStore
     let usageClient: NebiusUsageClient
     let now: @Sendable () -> Date
@@ -40,6 +42,7 @@ final class NebiusProvider: ProviderRuntime {
 
     func refresh() async -> ProviderSnapshot {
         let loadResult = await loadOffMainActor { [authStore] in authStore.loadSession() }
+        if let renewal, loadResult != .browserCookies(renewal.source) { self.renewal = nil }
         switch loadResult {
         case .none:
             return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.missingCapture)
@@ -50,7 +53,8 @@ final class NebiusProvider: ProviderRuntime {
         case .session(let resolved):
             return await readBalance(session: resolved)
         case .browserCookies(let browser):
-            let snapshot = await readBrowserBalance(browser)
+            let snapshot = await readBrowserBalance(renewal?.current ?? browser)
+            if snapshot.errorCategory == .authInvalid { renewal = nil }
             // A browser's stored cookie can outlive the server-side session: the jar still holds an
             // unexpired __Host-app_session that the gateway has already retired. When the browser
             // is rejected, retry with a saved fresh paste instead of telling the user to sign in.
@@ -72,7 +76,26 @@ final class NebiusProvider: ProviderRuntime {
             return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.invalidCapture)
         }
         var csrf = browser.csrfToken
-        let bootstrapResult = await classify { try await usageClient.fetchBootstrap(cookieHeader: browser.cookieHeader) }
+        var current = browser
+        let bootstrapResult = await classify {
+            let response = try await usageClient.fetchBootstrap(cookieHeader: browser.cookieHeader)
+            if (200..<300).contains(response.statusCode), let header = response.header("set-cookie"),
+               let url = URL(string: NebiusUsageClient.bootstrapURL) {
+                let cookies = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": header], for: url)
+                for cookie in cookies where cookie.isSecure && cookie.domain == url.host && cookie.path == "/"
+                    && (cookie.expiresDate ?? .distantFuture) > now() && !cookie.value.isEmpty {
+                    guard cookie.name == NebiusAuthStore.sessionCookieName || cookie.name == "__Host-psifi.x-csrf-token" else { continue }
+                    let prefix = cookie.name + "="
+                    var fields = current.cookieHeader.components(separatedBy: "; ").filter { !$0.hasPrefix(prefix) }
+                    fields.append(prefix + cookie.value)
+                    current.cookieHeader = fields.joined(separator: "; ")
+                    if cookie.name != NebiusAuthStore.sessionCookieName {
+                        csrf = cookie.value.removingPercentEncoding ?? cookie.value
+                    }
+                }
+            }
+            return response
+        }
         switch bootstrapResult {
         case .success(let body):
             if let html = String(data: body, encoding: .utf8),
@@ -90,7 +113,12 @@ final class NebiusProvider: ProviderRuntime {
             // A signed-out browser answers with the login page — no token anywhere.
             return ProviderSnapshot.error(provider: provider, error: NebiusAuthError.sessionExpired)
         }
-        return await readBalance(session: NebiusSession(cookieHeader: browser.cookieHeader, csrfToken: csrf, tenantId: tenant))
+        current.csrfToken = csrf
+        let result = await readBalance(session: NebiusSession(cookieHeader: current.cookieHeader, csrfToken: csrf, tenantId: tenant))
+        if result.errorCategory == nil && current != browser {
+            renewal = (renewal?.source ?? browser, current)
+        }
+        return result
     }
 
     /// Chain: tenant → billing entities (contract) → contract balance. The entities response parses

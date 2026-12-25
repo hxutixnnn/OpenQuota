@@ -91,6 +91,7 @@ enum ProviderMarks {
         case "cursor": return "cube"
         case "grok": return "bolt.fill"
         case "mistral": return "wind"
+        case "fireworks": return "fireworks"
         case "nebius": return "cpu"
         case "ollama": return "cloud"
         case "opencode": return "chevron.left.forwardslash.chevron.right"

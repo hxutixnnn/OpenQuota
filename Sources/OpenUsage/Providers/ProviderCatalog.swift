@@ -90,6 +90,7 @@ enum ProviderCatalog {
         }
         providers += [
             DevinProvider(),
+            FireworksProvider(),
             GrokProvider(),
             MistralProvider(),
             NebiusProvider(),

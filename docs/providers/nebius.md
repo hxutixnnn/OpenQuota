@@ -47,3 +47,9 @@ session while still looking unexpired locally, so OpenQuota retries a saved past
 session is rejected before it reports an expired session. If both are stale, the card says so;
 signing back in in your browser fixes the automatic path on the next refresh, and a fresh paste
 fixes the manual one.
+
+When the payments page renews a browser session, OpenQuota uses the replacement
+cookies for billing and keeps them in memory after a successful read. A change
+to the browser login discards that renewal. OpenQuota never writes to the browser.
+If the server has already expired the session, reopen the payments page in the
+signed-in browser. The previous balance stays marked outdated until billing succeeds.

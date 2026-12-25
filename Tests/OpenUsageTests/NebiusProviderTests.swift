@@ -275,6 +275,30 @@ final class NebiusProviderTests: XCTestCase {
         XCTAssertFalse(DefaultLayout.metricIDs.contains("nebius.models"))
     }
 
+    func testBootstrapRenewalReachesBillingAndNextRefresh() async throws {
+        let auth = try browserAuthStore(pasteBlob: nebiusCapture)
+        let http = RoutingHTTPClient { request in
+            if request.url.absoluteString == NebiusUsageClient.bootstrapURL {
+                return HTTPResponse(statusCode: 200, headers: [
+                    "set-cookie": "__Host-app_session=renewed; Path=/; Secure; HttpOnly"
+                ], body: Data())
+            }
+            guard request.headers["Cookie"]?.contains("__Host-app_session=renewed") == true else {
+                return HTTPResponse(statusCode: 401, headers: [:], body: Data())
+            }
+            let body = request.url.absoluteString == NebiusUsageClient.entitiesURL
+                ? #"{"billingEntities":{"contractId":"contract-y"}}"# : #"{"balance":"21.57"}"#
+            return HTTPResponse(statusCode: 201, headers: [:], body: Data(body.utf8))
+        }
+        let provider = NebiusProvider(authStore: auth, usageClient: NebiusUsageClient(http: http))
+        for _ in 0..<2 {
+            let result = await provider.refresh()
+            XCTAssertNil(result.errorCategory)
+        }
+        let pages = http.requests.filter { $0.url.absoluteString == NebiusUsageClient.bootstrapURL }
+        XCTAssertTrue(pages.last?.headers["Cookie"]?.contains("__Host-app_session=renewed") == true)
+    }
+
     func testRefreshFallsBackToPasteWhenBrowserSessionIsRejected() async throws {
         // Reproduces a jar whose __Host-app_session has not expired client-side but is dead
         // server-side, alongside a fresh paste that still works. The browser used to win and the
